@@ -1909,3 +1909,4 @@ body.pipeta-on #editor{visibility:hidden}
 .ap-ant{margin-top:10px}
 .ap-ant summary{cursor:pointer;font-weight:800;padding:8px 2px;color:var(--ink2)}
 .ap-todos{width:100%;margin-top:12px;padding:12px;border-radius:14px;font-weight:900;color:#c4170f;background:var(--card);border:1.5px solid #e9b3ae}
+.aj-salir{color:#c4170f !important;font-weight:900}

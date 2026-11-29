@@ -148,11 +148,26 @@ const Ajustes = {
 
   /* ---------- CUENTA Y NUBE ---------- */
   p_cuenta(){
+    const u = MisDatos.usuario();
     return this.tarjeta('👤 Tu cuenta y tus tableros', '<div id="ajNube"></div>')
+      // V20.7: cambiar la contraseña, a la vista
+      + (u ? this.tarjeta('🔑 Contraseña y sesión', `<div class="aj-ayuda" style="margin:0 0 10px">Has entrado como <b>${esc(u.email || '')}</b></div>
+          <button class="btn-pri btn-ancho" id="ajCambiarClave">🔑 Cambiar mi contraseña</button>
+          <button class="btn-sec btn-ancho aj-salir" id="ajSalirCuenta" style="margin-top:10px">🚪 Salir de mi cuenta (cerrar sesión)</button>
+          <button class="nube-link suave" id="ajOlvidoClave" style="margin-top:8px">¿No te acuerdas de la contraseña? Te enviamos un correo</button>`,
+        '<b>Cambiar la contraseña</b>: te pide la actual y la nueva dos veces; luego se cierra la sesión y vuelves a entrar con la nueva. <b>Salir de mi cuenta</b>: sale la pantalla para volver a entrar con tu email y tu contraseña. No se borra nada.')
+        : this.tarjeta('🔑 Entrar', `<button class="btn-pri btn-ancho" id="ajEntrarCuenta">Entrar con mi email y contraseña</button>`, 'Ahora no has entrado con tu cuenta.'))
       + this.nota('☁️ Dónde se guarda cada apartado (nube o este aparato): ' + this.enlace('donde', '☁️ Guardar ›'));
   },
   e_cuenta(cont){
     Nube.pintarTableros($('#ajNube'));
+    const bc = $('#ajCambiarClave', cont); if(bc) bc.onclick = () => MisDatos.cambiar();
+    const bo = $('#ajOlvidoClave', cont); if(bo) bo.onclick = () => MisDatos.olvido();
+    // V20.8: salir y volver a entrar
+    const bs = $('#ajSalirCuenta', cont); if(bs) bs.onclick = async () => {
+      if(!await popConfirmar('🚪 Salir de mi cuenta', 'Se cerrará la sesión en este aparato y saldrá la pantalla para volver a entrar con tu email y tu contraseña. No se borra nada: lo de la nube vuelve al entrar y lo guardado en el aparato se queda.', 'Salir')) return;
+      cerrar('ajustes'); lsSet('ph3-cache-tid', null); await Nube.auth.signOut(); };
+    const be = $('#ajEntrarCuenta', cont); if(be) be.onclick = () => { cerrar('ajustes'); Nube.pantallaEntrar(); };
     this.enlazarEnlaces(cont);
   },
 
@@ -705,7 +720,10 @@ const MisDatos = {
             await u.reauthenticateWithCredential(cred);
             await u.updatePassword(n);
             fin(true);
-            toast('🔑 Contraseña cambiada. La próxima vez entra con la nueva.', null, null, 5000);
+            // V20.7: se cierra la sesión y hay que volver a entrar con la nueva
+            await popup({ tit:'🔑 Contraseña cambiada', html:'<p>Ya está. Ahora se cerrará la sesión: vuelve a entrar con tu email y la <b>contraseña nueva</b>.</p><p style="margin-top:8px">En tus otros aparatos también te la pedirá. No se borra nada.</p>', botones:[{ txt:'Entendido', cls:'btn-pri', val:true }] });
+            try{ lsSet('ph3-cache-tid', null); }catch(e2){}
+            await Nube.auth.signOut();
           }catch(e){
             console.warn(e); $('#mdOk', c).disabled = false;
             const code = e && e.code || '';
