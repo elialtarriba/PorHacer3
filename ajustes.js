@@ -293,6 +293,10 @@ const Ajustes = {
             botones:[{ txt:'Cancelar', val:null }], alAbrir:(c, fin) => $$('[data-v]', c).forEach(x => x.onclick = () => fin(x.dataset.v)) });
           if(!v) return; borrar = v === 'borrar';
         }
+      } else if(Mio.SECC.includes(sec) && Mio.uid && !Mio.falla){
+        // V20.11: si la nube ya tiene cosas de otro aparato, se pregunta qué copia quieres (y antes se guardan las dos)
+        const r = await this.preguntarNube(sec, nom); if(!r) return;
+        if(r === 'hecho'){ this.ir('donde', null, true); Portada.pintar(); return; }
       } else if(!Mio.uid && !Guardar.uid()){
         if(!await popConfirmar('☁️ Guardar ' + nom + ' en la nube', 'Ahora no has entrado con tu cuenta. Se guardará' + n + ' en el aparato y se subirá' + n + ' a la nube cuando entres.', 'De acuerdo')) return;
       }
@@ -301,6 +305,34 @@ const Ajustes = {
       catch(e){ console.warn(e); popAviso('No se ha podido cambiar', e.message || 'Inténtalo otra vez.'); }
       this.ir('donde', null, true); Portada.pintar();
     });
+  },
+
+  datosSeguro(sec, docs){ return sec === 'tickets' ? { tickets:docs, gastos:[], fotos:{} } : sec === 'gastos' ? { tickets:[], gastos:docs, fotos:{} } : sec === 'agenda' ? { agenda:docs, fotos:{} } : { sitios:docs, fotos:{} }; },
+  async preguntarNube(sec, nom){
+    const k = sec === 'gastos' || sec === 'tickets' ? 'tickets' : sec;
+    let nube; try{ nube = await Mio.nubeDe(sec); }catch(e){ popAviso('No he podido mirar la nube', 'No he cambiado nada. ' + (e.message || '')); return null; }
+    const aqui = Mio.todos(sec);
+    const cuenta = l => sec === 'gastos' ? l.filter(x => x.tipo === 'gasto' || x.tipo === 'gx-c').length : sec === 'tickets' ? l.filter(x => !x.tipo).length : sec === 'agenda' ? l.reduce((s, d) => s + ((d.items || []).length), 0) : l.length;
+    const nN = cuenta(nube), nA = cuenta(aqui);
+    if(!nube.length || !aqui.length){ try{ await Seguro.instantanea(k, 'antes'); }catch(e){} return 'juntar'; }   // solo hay en un sitio: no hay nada que elegir
+    const cifra = sec === 'gastos' && (nube.some(x => x.tipo === 'gastos-cifra') || aqui.some(x => x.tipo === 'gastos-cifra'));
+    const v = await popup({ tit:'☁️ ' + capital(nom) + ' ya está en la nube', html:`<p>En la nube ya hay ${nom} de otro aparato (<b>${nN}</b>) y en este aparato hay <b>${nA}</b>. ¿Qué quieres que quede en la nube?</p>
+        ${cifra ? '' : '<button class="opcion" data-v="juntar">🔀 Juntar las dos <small class="ls-op-sub">no se borra nada; lo que es igual no se repite</small></button>'}
+        <button class="opcion" data-v="aqui">📱 La de este aparato <small class="ls-op-sub">sustituye lo que hay en la nube</small></button>
+        <button class="opcion" data-v="nube">☁️ La de la nube <small class="ls-op-sub">lo de este aparato deja de verse aquí</small></button>
+        <p class="aj-ayuda" style="margin-top:10px">🛟 Antes de cambiar nada se guardan <b>las dos</b> en una copia (Copias de seguridad › 🕒 Ver y recuperar).${cifra ? ' Como tiene contraseña, no se pueden juntar: elige una.' : ''}</p>`,
+      botones:[{ txt:'Cancelar', val:null }], alAbrir:(c, fin) => $$('[data-v]', c).forEach(x => x.onclick = () => fin(x.dataset.v)) });
+    if(!v) return null;
+    try{ await Seguro.instantanea(k, 'antes'); await Seguro.guardarAntes(k, this.datosSeguro(sec, nube), nN); }
+    catch(e){ console.warn(e); popAviso('No he podido hacer la copia', 'Por seguridad, no he cambiado nada. ' + (e.message || '')); return null; }
+    if(v === 'juntar') return 'juntar';
+    toast('⏳ Un momento…', null, null, 20000);
+    try{
+      if(v === 'aqui'){ await Mio.vaciarNubeDe(sec, new Set(aqui.map(x => x.id))); await this.aplicarDonde(sec, 'nube', false); toast('☁️ En la nube queda la de este aparato', null, null, 3000); }
+      else { await Mio.usarNube(sec); if(typeof Aparatos !== 'undefined') Aparatos.publicar(); toast('☁️ Ahora ves la de la nube', null, null, 3000); }
+      if(sec === 'gastos' && typeof Gastos !== 'undefined' && Gastos._olvidar) Gastos._olvidar();
+    }catch(e){ console.warn(e); popAviso('No se ha podido acabar', (e.message || '') + ' Tienes las dos copias en Copias de seguridad › 🕒 Ver y recuperar.'); }
+    return 'hecho';
   },
 
   /* ---------- COPIAS DE SEGURIDAD ---------- */

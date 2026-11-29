@@ -50,6 +50,10 @@ const Mio = {
     return (ks || []).map((k, i) => ({ k, id:k.split('|')[2], v:vals[i] }));
   },
   async cargarAparato(){
+    // V20.10: si el aparato «olvidó» que un apartado se guarda AQUÍ, pero aquí están sus datos, se vuelve a apuntar (no se mueve ni se borra nada)
+    for(const sec of this.SECC){ try{
+      if(this.donde(sec) !== 'aparato' && !lsGet('ph3-nube-elegida-' + sec) && (await this.leerRango('aparato|' + sec + '|')).length && !(await this.leerRango((this.uid || 'local') + '|' + sec + '|')).length){
+        lsSet('ph3-donde-' + sec, 'aparato'); console.warn('mio: ' + sec + ' vuelve a «este aparato» (sus datos están aquí)'); } }catch(e){ console.warn(e); } }
     this.COLS.forEach(c => this.datos[c] = {});
     for(const sec of this.SECC) for(const x of await this.leerRango(this.duenoDe(sec) + '|' + sec + '|')) this.datos[sec][x.id] = x.v;
     // fotos de todos los dueños que tocan; cada una se queda si su apartado se guarda en ese dueño
@@ -128,8 +132,12 @@ const Mio = {
     if(this.falla) return;
     this.falla = true;
     this._subs.forEach(f => { try{ f(); }catch(_){} }); this._subs = [];
-    if(e && e.code === 'permission-denied' && !this._avisado){ this._avisado = true;
-      popAviso('Guardado en este aparato', 'La nube no deja guardar la Agenda, los Tickets y los Sitios en tu cuenta (falta la regla de «usuarios» en Firebase). Mientras tanto se guardan en este aparato.'); }
+    // V20.9: al cerrar la sesión la nube contesta «sin permiso»: no es un fallo de las reglas, no se avisa
+    const uid = this.uid;
+    if(e && e.code === 'permission-denied' && !this._avisado) setTimeout(() => {
+      if(this._avisado || !uid || typeof Nube === 'undefined' || !Nube.user || Nube.user.uid !== uid) return; this._avisado = true;
+      if(!(typeof Aparatos !== 'undefined' && Aparatos.esAdmin())) return;   // V20.10: los avisos técnicos, solo a la administradora
+      popAviso('Guardado en este aparato', 'La nube no deja guardar la Agenda, los Tickets y los Sitios en tu cuenta (falta la regla de «usuarios» en Firebase). Mientras tanto se guardan en este aparato.'); }, 2000);
   },
 
   /* ---------- Leer y escribir ---------- */
@@ -182,9 +190,9 @@ const Mio = {
       for(const id of idsF) await this.guardarAparato('aparato', 'fotos', id, this.datos.fotos[id]);
       if(viejoDueno !== 'aparato'){ for(const d of docs) await this.guardarAparato(viejoDueno, sec, d.id, null); for(const id of idsF) await this.guardarAparato(viejoDueno, 'fotos', id, null); }
       if(estabaEnNube && borrarNube){ for(const d of docs) await this.ref(sec).doc(d.id).delete().catch(() => {}); for(const id of idsF) await this.ref('fotos').doc(id).delete().catch(() => {}); }
-      lsSet('ph3-donde-' + sec, 'aparato');
+      lsSet('ph3-donde-' + sec, 'aparato'); lsSet('ph3-nube-elegida-' + sec, null);
     } else {
-      lsSet('ph3-donde-' + sec, sec === 'gastos' ? 'nube' : null);
+      lsSet('ph3-donde-' + sec, sec === 'gastos' ? 'nube' : null); lsSet('ph3-nube-elegida-' + sec, '1');
       const nuevo = this.duenoDe(sec), subir = !!this.uid && !this.falla;
       for(const d of docs){ await this.guardarAparato(nuevo, sec, d.id, d); if(subir) await this.ref(sec).doc(d.id).set(limpioFS(d)); }
       for(const id of idsF){ const f = this.datos.fotos[id]; await this.guardarAparato(nuevo, 'fotos', id, f); if(subir) await this.ref('fotos').doc(id).set(limpioFS(f)); }
@@ -193,6 +201,19 @@ const Mio = {
     }
     await this.vigilar(true);
     return { docs:docs.length, fotos:fotos.length };
+  },
+  /* V20.11 · Pasar a la nube cuando la nube YA tiene cosas de otro aparato */
+  async nubeDe(sec){ return (await this.ref(sec).get()).docs.map(d => d.data()); },
+  // «La de la nube»: lo de este aparato deja de verse aquí (antes se ha guardado una copia). Las fotos se quedan.
+  async usarNube(sec){
+    for(const x of await this.leerRango('aparato|' + sec + '|')) await this.guardarAparato('aparato', sec, x.id, null);
+    lsSet('ph3-donde-' + sec, sec === 'gastos' ? 'nube' : null); lsSet('ph3-nube-elegida-' + sec, '1');
+    await this.vigilar(true);
+  },
+  // «La de este aparato»: se quita de la nube lo que no está aquí (apuntado como borrado, para que otro aparato no lo vuelva a subir)
+  async vaciarNubeDe(sec, quedan){
+    for(const d of (await this.ref(sec).get()).docs){ if(quedan.has(d.id)) continue; const k = sec + '__' + d.id;
+      await this.ref('borrados').doc(k).set({ col:sec, id:d.id, t:Date.now() }).catch(() => {}); await d.ref.delete().catch(() => {}); }
   },
   async cambiarDondeListas(a, borrarNube){
     if(typeof Listas === 'undefined') return;

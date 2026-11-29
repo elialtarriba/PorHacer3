@@ -66,8 +66,13 @@ const Listas = {
   falloNube(e){
     console.warn('listas', e);
     this.modo = 'local'; this._falloNube = true; this.lsCargar(); this.asegurar(); this.pintar();
-    if(e && e.code === 'permission-denied' && !this._avisado){ this._avisado = true;
-      popAviso('Listas en este aparato', 'Para que las listas se guarden en la nube (y las veas en todos tus aparatos) hay que añadir una regla nueva en Firebase. Mientras tanto, se guardan en este aparato.'); }
+    // V20.9: al cerrar la sesión la nube contesta «sin permiso»: eso NO es un fallo de las reglas, no se avisa.
+    // Solo se avisa si, pasado un momento, sigues dentro con la misma cuenta.
+    const uid = this.uid;
+    if(e && e.code === 'permission-denied' && !this._avisado) setTimeout(() => {
+      if(this._avisado || !uid || typeof Nube === 'undefined' || !Nube.user || Nube.user.uid !== uid) return; this._avisado = true;
+      if(!(typeof Aparatos !== 'undefined' && Aparatos.esAdmin())) return;   // V20.10: los avisos técnicos, solo a la administradora
+      popAviso('Listas en este aparato', 'Para que las listas se guarden en la nube (y las veas en todos tus aparatos) hay que añadir una regla nueva en Firebase. Mientras tanto, se guardan en este aparato.'); }, 2000);
   },
   asegurar(){ if(!this.datos.length){ this.datos.push(this.nueva('Mis cosas')); this.lsGuardar(); } else if(this.modo !== 'nube') this.quitarRepetidas(); },
   norm(n){ return String(n || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); },

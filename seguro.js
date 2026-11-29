@@ -228,9 +228,18 @@ const Seguro = {
     if(!n && tipo === 'dia') return false;                    // vacío: no hace falta
     const t = Date.now(), dia = hoyIso(), id = k + '|' + (tipo === 'dia' ? dia : 'antes-' + t);
     const reg = { id, sec:k, tipo, dia, t, n, datos:JSON.stringify(d) };
+    // V20.10: la copia del día nunca pisa una del mismo día que tenga MÁS cosas (si el aparato perdió datos, la buena se queda)
+    if(tipo === 'dia' && this.uid()){ try{ const ya = await this.refNube().doc(id.replace('|', '__')).get(); if(ya.exists && (ya.data().n || 0) > n){ console.warn('copia auto: hoy ya hay una con más cosas; no se pisa', k); return false; } }catch(e){ return false; } }
+    if(tipo === 'dia'){ const loc = await this.op('readonly', st => st.get(id)).catch(() => null); if(loc && (loc.n || 0) > n) return false; }
     await this.op('readwrite', st => st.put(reg, id));
     if(this.uid() && reg.datos.length < 900000) await this.refNube().doc(id.replace('|', '__')).set(reg).catch(e => console.warn('copia auto nube', e));
     return true;
+  },
+  // V20.11: guardar como copia «antes» unos datos que no son los de este aparato (p. ej. lo que había en la nube)
+  async guardarAntes(k, datos, n){
+    const t = Date.now(), dia = hoyIso(), id = k + '|antes-' + t, reg = { id, sec:k, tipo:'antes', dia, t, n, datos:JSON.stringify(datos) };
+    await this.op('readwrite', st => st.put(reg, id));
+    if(this.uid() && reg.datos.length < 900000) await this.refNube().doc(id.replace('|', '__')).set(reg).catch(e => console.warn('copia antes nube', e));
   },
   async auto(){
     if(this._autoEnMarcha) return; this._autoEnMarcha = true;
