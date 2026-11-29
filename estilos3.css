@@ -1889,3 +1889,15 @@ body.pipeta-on #editor{visibility:hidden}
 .es-bf button{height:38px;min-width:38px;padding:0 10px;border-radius:10px;background:var(--bg);border:1.5px solid var(--line);font-weight:900}
 ::highlight(es-busca){background-color:#fff176}
 ::highlight(es-busca-act){background-color:#ff9800;color:#000}
+/* V20.3 · Gastos: arrastrar notas y líneas para ordenarlas */
+.gx-lasa{flex:none;width:28px;height:36px;margin-left:-6px;display:grid;place-items:center;border-radius:9px;color:var(--ink2);font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:color-mix(in srgb,var(--ink2) 9%,transparent)}
+.gx-lasa:active{background:var(--accent);color:#fff;cursor:grabbing}
+.gx-lrow:has(.gx-lt:placeholder-shown):has(.gx-limp:placeholder-shown) .gx-lasa{visibility:hidden}
+.gx-cara{-webkit-touch-callout:none}
+.gx-fila.ed .gx-cara{-webkit-touch-callout:default}
+.gx-lev{position:relative;z-index:30;transition:none !important;box-shadow:0 14px 32px rgba(0,0,0,.28);border-radius:16px}
+.gx-fila.gx-lev .gx-cara{transform:scale(1.02)}
+.gx-lrow.gx-lev{background:var(--card);border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,.25)}
+.gx-ordenando{user-select:none;-webkit-user-select:none}
+.gx-ordenando .gx-fila:not(.gx-lev),.gx-ordenando .gx-lrow:not(.gx-lev){transition:transform .12s}
+.gx-fila:not(.ed) .gx-cara{-webkit-user-select:none;user-select:none}

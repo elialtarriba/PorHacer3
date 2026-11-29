@@ -311,7 +311,7 @@ const Gastos = {
   sumas(x){ const l = this.importes(x); return { n:l.length, todo:l.reduce((a, i) => a + i.imp, 0), pend:l.filter(i => !i.ok).reduce((a, i) => a + i.imp, 0) }; },
   casilla(k, imp, ok, ed){ return `<span class="gx-imp">${dinero(imp)}</span><button class="gx-tick ${ok ? 'on' : ''}" ${ed ? 'data-etick' : `data-tachar="${k}"`} aria-label="${ok ? 'Quitar la marca' : 'Marcar (tachar)'}">${ok ? '✓' : ''}</button>`; },
   filaEd(l){
-    return `<div class="gx-lrow ${l.ok ? 'tach' : ''}"><span class="gx-lmov"><button data-lsub aria-label="Subir la línea">▲</button><button data-lbaj aria-label="Bajar la línea">▼</button></span><textarea class="gx-lt" rows="1" placeholder="Otra línea…" enterkeyhint="next">${esc(l.t || '')}</textarea>
+    return `<div class="gx-lrow ${l.ok ? 'tach' : ''}"><span class="gx-lasa" aria-label="Coger y arrastrar para mover la línea">⠿</span><textarea class="gx-lt" rows="1" placeholder="Otra línea…" enterkeyhint="next">${esc(l.t || '')}</textarea>
       <label class="gx-impw"><input class="gx-limp" inputmode="decimal" enterkeyhint="next" placeholder="0,00" value="${l.imp != null ? l.imp.toFixed(2).replace('.', ',') : ''}" autocomplete="off"><span>€</span></label>
       <button class="gx-tick ${l.ok ? 'on' : ''}" data-etick aria-label="Marcar (tachar)" ${l.imp == null ? 'hidden' : ''}>${l.ok ? '✓' : ''}</button><button class="gx-lx" data-lborr aria-label="Borrar la línea">✕</button></div>`;
   },
@@ -359,7 +359,7 @@ const Gastos = {
       + pend.map(x => this.fila(x)).join('')
       + (hechos.length ? `<div class="gx-sep">✓ Hechas · ${hechos.length}</div>` + hechos.map(x => this.fila(x)).join('') : '')
       + (busc ? '' : `<button class="gx-nada gx-nueva-abajo" data-nueva>Pulsa <b>＋</b> para añadir ${total ? 'otra nota' : 'tu primera nota'}${tb ? ' en «' + esc(tb.nombre) + '»' : ''}</button>`)
-      + (total || busc ? '<p class="desl-pista">👈 Desliza una nota a la izquierda para eliminarla · a la derecha 👉 para moverla o copiarla</p>' : '');
+      + (total || busc ? '<p class="desl-pista">👈 Desliza una nota a la izquierda para eliminarla · a la derecha 👉 para moverla o copiarla · ✋ mantenla pulsada y arrástrala para ponerla más arriba o más abajo</p>' : '');
     c.scrollTop = sc;
     $$('#gxCuerpo textarea').forEach(t => this.auto(t));
     // arriba: la suma de todo lo que se ve y lo que falta (lo no tachado de las notas sin hacer)
@@ -592,8 +592,74 @@ const Gastos = {
   },
   pintarBoton(){ const b = $('#tkGastos'); if(b) b.innerHTML = `${this.cifrado() ? '🔒' : '💶'} <span>${esc(this.nombre())}</span>`; },
 
+  /* ---------- V20.3 · Arrastrar para ordenar ----------
+     Notas: mantener pulsada la nota un momento (se levanta) y arrastrarla arriba o abajo.
+     Líneas de una nota (al editarla): coger el asa ⠿ de la izquierda y arrastrar. */
+  enlazarArrastre(c){
+    let D = null, R = null;
+    const scr = () => c.scrollHeight > c.clientHeight ? c : document.scrollingElement;
+    const bucle = () => { if(!R) return; const r = c.getBoundingClientRect(), m = 70, top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight);
+      if(R.y < top + m) scr().scrollTop -= 10; else if(R.y > bot - m) scr().scrollTop += 10;
+      colocar(); R.raf = requestAnimationFrame(bucle); };
+    // las notas que se pueden ordenar: las de sin hacer (las de antes de «✓ Hechas»)
+    const grupo = () => { if(R.tipo === 'linea') return $$('#gxLineas .gx-lrow').filter(x => x === R.el || !this.lineaVacia(x));
+      const out = []; for(const n of c.children){ if(n.classList.contains('gx-sep')) break; if(n.classList.contains('gx-fila')) out.push(n); } return out; };
+    const colocar = () => {
+      const el = R.el, otros = grupo().filter(x => x !== el); let antes = null;
+      for(const o of otros){ const r = o.getBoundingClientRect(); if(R.y < r.top + r.height / 2){ antes = o; break; } }
+      if(antes){ if(el.nextElementSibling !== antes) antes.before(el); }
+      else if(otros.length){ const ult = otros[otros.length - 1]; if(ult.nextElementSibling !== el) ult.after(el); }
+      el.style.transform = ''; const top = el.getBoundingClientRect().top; el.style.transform = `translateY(${R.y - R.agarre - top}px)`;
+    };
+    const empezar = (el, tipo, y, pid, cap) => {
+      const r = el.getBoundingClientRect(); R = { el, tipo, y, agarre:y - r.top, pid }; R.ini = grupo().indexOf(el);
+      el.classList.add('gx-lev'); c.classList.add('gx-ordenando'); this._ordenando = true;
+      try{ (cap || el).setPointerCapture(pid); }catch(_){}
+      if(navigator.vibrate) try{ navigator.vibrate(15); }catch(_){}
+      R.raf = requestAnimationFrame(bucle);
+    };
+    const acabar = async ok => {
+      const r = R; R = null; cancelAnimationFrame(r.raf);
+      r.el.classList.remove('gx-lev'); r.el.style.transform = ''; c.classList.remove('gx-ordenando'); this._ordenando = false; this._sinClick = Date.now();
+      R = { tipo:r.tipo, el:r.el }; const ls = grupo(); R = null;
+      if(!ok){ this.pintar(); return; }
+      if(ls.indexOf(r.el) === r.ini) return;
+      if(r.tipo === 'linea'){ this.renumerarEd(); r.el.classList.remove('gx-lbrilla'); void r.el.offsetWidth; r.el.classList.add('gx-lbrilla'); return; }
+      // notas: se reparten sus «orden» (de mayor a menor) en el orden nuevo; las otras pestañas no cambian
+      const xs = ls.map(f => this.uno(f.dataset.id)).filter(Boolean);
+      const vals = xs.map(x => x.orden || x.creado || 0).sort((a, b) => b - a);
+      for(let k = 1; k < vals.length; k++) if(vals[k] >= vals[k - 1]) vals[k] = vals[k - 1] - 1;
+      for(const [k, x] of xs.entries()) if((x.orden || x.creado || 0) !== vals[k]){ x.orden = vals[k]; await this.poner(x); }
+      this.pintar(); toast('↕️ Nota movida', null, null, 1000);
+    };
+    // en el iPhone: mientras se arrastra, la pantalla no se mueve con el dedo
+    document.addEventListener('touchmove', e => { if(R) e.preventDefault(); }, { passive:false });
+    c.addEventListener('contextmenu', e => { if(e.target.closest('.gx-cara') && !e.target.closest('.ed')) e.preventDefault(); });
+    c.addEventListener('pointerdown', e => {
+      if(R || e.button > 0) return;
+      // asa de una línea: se coge enseguida
+      const asa = e.target.closest('.gx-lasa');
+      if(asa){ e.preventDefault(); const row = asa.closest('.gx-lrow'); if(row && !this.lineaVacia(row)) empezar(row, 'linea', e.clientY, e.pointerId, asa); return; }
+      // nota: mantener pulsada un momento
+      const cara = e.target.closest('.gx-cara'); if(!cara || cara.closest('.ed') || this.editando || this.global()) return;
+      if(e.target.closest('button,textarea,input,a,img,label,.gx-band')) return;
+      const fila = cara.closest('.gx-fila'); if(!fila || fila.classList.contains('ok')) return;
+      D = { fila, x:e.clientX, y:e.clientY, pid:e.pointerId, t:setTimeout(() => { if(D){ const d = D; D = null; empezar(d.fila, 'nota', d.y, d.pid, d.fila.querySelector('.gx-cara')); } }, 450) };
+    });
+    // mientras se arrastra, el «deslizar de lado» de la nota no se entera
+    c.addEventListener('pointermove', e => { if(R && e.pointerId === R.pid){ e.stopPropagation(); e.preventDefault(); R.y = e.clientY; colocar(); } }, true);
+    document.addEventListener('pointermove', e => {
+      if(R && e.pointerId === R.pid){ e.preventDefault(); R.y = e.clientY; colocar(); return; }
+      if(D && e.pointerId === D.pid && (Math.abs(e.clientX - D.x) > 8 || Math.abs(e.clientY - D.y) > 8)){ clearTimeout(D.t); D = null; }
+    });
+    const fin = e => { if(D && e.pointerId === D.pid){ clearTimeout(D.t); D = null; } if(R && e.pointerId === R.pid) acabar(e.type !== 'pointercancel'); };
+    document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
+    // después de soltar no cuenta como toque (no se abre la nota)
+    c.addEventListener('click', e => { if(Date.now() - (this._sinClick || 0) < 350){ e.stopPropagation(); e.preventDefault(); } }, true);
+  },
   enlazar(v){
     const c = $('#gxCuerpo', v);
+    this.enlazarArrastre(c);
     v.addEventListener('click', async e => {
       const b = e.target.closest('button,[data-editar],img[data-ver]'); if(!b) return;
       if(b.dataset.ver){ verFotoGrande(b.src); return; }
@@ -630,15 +696,15 @@ const Gastos = {
     c.addEventListener('keydown', e => this.teclas(e));
     c.addEventListener('contextmenu', e => { if(e.target.closest('.gx-band')) e.preventDefault(); });
     // los botones de debajo de la nota no quitan el cursor del texto (así el teclado no se esconde)
-    c.addEventListener('pointerdown', e => { const b = e.target.closest('.gx-herr button, .gx-lrow .gx-lmov button, .gx-lrow .gx-lx'); if(b && !b.matches('[data-listo],[data-foto]')) e.preventDefault(); });
-    c.addEventListener('mousedown', e => { if(e.target.closest('.gx-herr button, .gx-lrow .gx-lmov button, .gx-lrow .gx-lx')) e.preventDefault(); });
+    c.addEventListener('pointerdown', e => { const b = e.target.closest('.gx-herr button, .gx-lrow .gx-lx, .gx-lasa'); if(b && !b.matches('[data-listo],[data-foto]')) e.preventDefault(); });
+    c.addEventListener('mousedown', e => { if(e.target.closest('.gx-herr button, .gx-lrow .gx-lx, .gx-lasa')) e.preventDefault(); });
     deslizarBorrar(c, id => this.borrar(id), { alDerecha: id => this.moverCopiar(id) });
     const q = $('#gxQ', v); q.oninput = () => { this.q = q.value; this.pintar(); };
     const t = $('#gxTit', v); t.onchange = () => this.renombrar(); t.onkeydown = e => { if(e.key === 'Enter') t.blur(); };
     document.addEventListener('keydown', e => { if(e.key === 'Escape' && this.abierto() && !$('#mioPop') && !$('.vfg')) this.cerrar(); });
-    Mio.al('gastos', async () => { if(this.clave || this.cifrado()) await this.sync(); this.pintarBoton(); if(this.abierto() && !this.editando) this.pintar(); });
+    Mio.al('gastos', async () => { if(this.clave || this.cifrado()) await this.sync(); this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar(); });
     Mio.al('tickets', () => this.migrar());
-    Mio.al('fotos', async () => { if(this.clave) await this.sync(); if(this.abierto() && !this.editando) this.pintar(); });
+    Mio.al('fotos', async () => { if(this.clave) await this.sync(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar(); });
   },
   // antes, las notas de Gastos se guardaban con los Tickets: se pasan a su propio apartado (con sus fotos)
   async migrar(){
@@ -654,7 +720,7 @@ const Gastos = {
         await Mio.quitar('tickets', x.id);
       }
     }catch(e){ console.warn('gastos migrar', e); }
-    this._migrando = false; this.pintarBoton(); if(this.abierto() && !this.editando) this.pintar();
+    this._migrando = false; this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar();
   },
   iniciar(){
     setTimeout(() => this.migrar(), 2500);
