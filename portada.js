@@ -589,10 +589,33 @@ const Teams = {
 };
 
 /* ---------- Botones «Personal» (dos webs a tu gusto) ----------
-   Nombre, dirección, usuario y contraseña se guardan SOLO en este aparato (no van a la nube ni a las copias). */
+   Nombre, dirección, usuario y contraseña se guardan en este aparato.
+   V20.2: el nombre, la dirección, el usuario y la contraseña se guardan también en tu cuenta de la nube
+   (usuarios/{uid}/ajustes/webs): si el iPhone pierde lo guardado (p. ej. al volver a poner la app en la pantalla de inicio),
+   se recuperan solos al entrar. */
 const Webs = {
   de(k){ try{ return JSON.parse(lsGet('ph3-' + k) || '{}') || {}; }catch(e){ return {}; } },
-  poner(k, w){ lsSet('ph3-' + k, JSON.stringify(w)); },
+  poner(k, w, sinSubir){ lsSet('ph3-' + k, JSON.stringify(w)); if(!sinSubir) this.subir(); },
+  _ref(){ try{ return (typeof Mio !== 'undefined' && Mio.uid && typeof Nube !== 'undefined' && Nube.db) ? Nube.db.collection('usuarios').doc(Mio.uid).collection('ajustes').doc('webs') : null; }catch(e){ return null; } },
+  // (solo la ve tu cuenta: las reglas de la nube no dejan leer usuarios/{uid} a nadie más)
+  paraNube(w){ return { nombre:(w && w.nombre) || '', url:(w && w.url) || '', usuario:(w && w.usuario) || '', clave:(w && w.clave) || '' }; },
+  subir(){ const r = this._ref(); if(!r) return; r.set({ web1:this.paraNube(this.de('web1')), web2:this.paraNube(this.de('web2')), cambiado:Date.now() }).catch(e => console.warn(e)); },
+  async sincronizar(){
+    const r = this._ref(); if(!r || this._sinc) return !!this._sinc; this._sinc = true;
+    try{
+      const d = (await r.get()).data() || {}; let cambio = false, subir = false;
+      for(const k of ['web1', 'web2']){
+        const loc = this.de(k), nube = d[k] || {};
+        if(!loc.url && nube.url){ this.poner(k, { ...this.paraNube(nube), clave:nube.clave || loc.clave || '' }, true); cambio = true; }
+        else if(loc.url && nube.url === loc.url && !loc.clave && nube.clave){ this.poner(k, { ...loc, clave:nube.clave }, true); cambio = true; }
+        else if(loc.url && ['url', 'nombre', 'usuario', 'clave'].some(c => (nube[c] || '') !== (loc[c] || ''))) subir = true;
+      }
+      if(subir) this.subir();
+      if(cambio){ if(typeof Portada !== 'undefined' && Portada.pintar) Portada.pintar(); toast('🌐 Tus botones «Personal» se han recuperado de la nube', null, null, 3000); }
+    }catch(e){ console.warn(e); this._sinc = false; return false; }
+    return true;
+  },
+  iniciar(){ let n = 0; const t = setInterval(async () => { if(++n > 90 || await this.sincronizar()) clearInterval(t); }, 2000); },
   nombre(k){ return (this.de(k).nombre || '').trim() || (k === 'web1' ? 'Personal' : 'Personal 2'); },
   url(k){ let u=String(this.de(k).url||'').trim(); if(!u)return ''; if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u; try{const x=new URL(u);return ['http:','https:'].includes(x.protocol)?x.href:'';}catch(e){return '';} },
   // Si no pones http:// o https://, mira si la web funciona con https (segura); si no, usa http

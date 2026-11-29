@@ -1830,3 +1830,62 @@ body.pipeta-on #editor{visibility:hidden}
 .st-lcasa select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-size:14px;color:inherit;min-width:0;width:100%;text-overflow:ellipsis;padding:0;outline:none}
 .st-lcasa em{position:absolute;right:9px;top:50%;transform:translateY(-50%);font-style:normal;pointer-events:none}
 .st-lcasa select option{color:#2c2c2e}
+/* V20 · Gastos: subir, bajar y borrar cada línea de la nota */
+.gx-lmov{flex:none;display:flex;flex-direction:column;gap:2px;margin-left:-4px}
+.gx-lmov button{width:24px;height:17px;padding:0;border-radius:6px;background:color-mix(in srgb,var(--ink2) 12%,transparent);color:var(--ink2);font-size:10px;line-height:1;display:grid;place-items:center}
+.gx-lmov button:active{background:var(--accent);color:#fff}
+.gx-lx{flex:none;width:26px;height:26px;padding:0;border-radius:8px;background:color-mix(in srgb,#e5201c 12%,transparent);color:#d0201a;font-size:14px;font-weight:900;display:grid;place-items:center}
+.gx-lx:active{background:#e5201c;color:#fff}
+.gx-lrow:has(.gx-lt:placeholder-shown):has(.gx-limp:placeholder-shown) .gx-lmov,
+.gx-lrow:has(.gx-lt:placeholder-shown):has(.gx-limp:placeholder-shown) .gx-lx{visibility:hidden}
+.gx-lbrilla{animation:gxLBrilla .7s}
+@keyframes gxLBrilla{0%{background:color-mix(in srgb,var(--accent) 30%,transparent)}100%{background:transparent}}
+/* V20 · Resumen de tickets: tocar un nombre y ver sus tickets */
+.vpd-hoja{position:relative}
+.vpd-toca{position:absolute;padding:0;border:0;background:transparent;border-radius:6px;cursor:pointer}
+.vpd-toca:active{background:rgba(240,138,26,.28)}
+.mio-velo.tkg-velo{z-index:975}
+.tkg-pop{max-height:86vh;display:flex;flex-direction:column}
+.tkg-pop .mp-h{display:flex;align-items:center;gap:10px}
+.tkg-punto{flex:none;width:16px;height:16px;border-radius:5px}
+.tkg-res{display:flex;gap:8px;margin:4px 0 10px}
+.tkg-res div{flex:1;padding:8px 10px;border-radius:12px;background:color-mix(in srgb,var(--ink2) 9%,transparent)}
+.tkg-res small{display:block;font-size:10.5px;font-weight:800;opacity:.65;letter-spacing:.04em}
+.tkg-res b{font-size:17px;font-weight:900}
+.tkg-lista{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+.tkg-fila{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);text-align:left}
+.tkg-fila.on{border-color:var(--accent)}
+.tkg-ph{flex:none;width:46px;height:46px;border-radius:9px;background:#eee center/cover no-repeat;display:grid;place-items:center;color:var(--ink2)}
+.tkg-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.tkg-tx b{font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tkg-tx small{font-size:12px;font-weight:700;color:var(--ink2)}
+.tkg-imp{flex:none;font-weight:900;font-size:15px}
+.tkg-fotos{display:flex;gap:8px;padding:4px 2px 8px}
+.tkg-fotos img{flex:1;min-width:0;max-height:260px;object-fit:contain;border-radius:10px;background:#fff;cursor:zoom-in}
+.tkg-fotos span{font-size:13px;font-weight:700;color:var(--ink2);padding:6px}
+.tkg-pista{font-size:12px;font-weight:700;color:var(--ink2);text-align:center;margin:8px 0 2px}
+/* V20.1 · Escribir: tablas y listas de un Word importado */
+#esTexto table{border-collapse:collapse;max-width:100%}
+#esTexto td,#esTexto th{border:1px solid #8a8a8a;padding:3px 6px;vertical-align:top;min-width:24px}
+#esTexto ol ol,#esTexto ul ul,#esTexto ol ul,#esTexto ul ol{margin:0}
+#esTexto s{text-decoration:line-through}
+/* V20.2 · Escribir como Word: dictado, tablas, buscar, salto de página */
+.voz-oye{opacity:.5}
+#esTexto [data-saltopag]{position:relative}
+#esTexto [data-saltopag]::before{content:'⤓ salto de página';position:absolute;left:0;right:0;top:-1.3em;font-size:11px;color:#a0a0a0;text-align:center;border-bottom:1.5px dashed #c8c8c8;line-height:1.2;pointer-events:none}
+.es-tbops{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.es-tbops button{padding:10px 8px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);font-weight:800;font-size:13.5px}
+.es-tbops button.peligro{color:#c4170f}
+.es-tbn{display:flex;align-items:center;gap:10px;margin:8px 0}
+.es-tbn span{flex:1;font-weight:800}
+.es-tbn b{min-width:28px;text-align:center;font-size:18px}
+.es-tbn button{width:40px;height:40px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);font-size:20px;font-weight:900}
+.es-tbcols{display:flex;flex-wrap:wrap;gap:8px}
+.es-tbcols button{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line);font-weight:900}
+.es-busca{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--card);border-bottom:1.5px solid var(--line);z-index:5}
+.es-bf{display:flex;gap:6px;align-items:center}
+.es-bf input{flex:1;min-width:0;height:38px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit;font-size:16px;background:var(--bg)}
+.es-bf span{font-size:12.5px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.es-bf button{height:38px;min-width:38px;padding:0 10px;border-radius:10px;background:var(--bg);border:1.5px solid var(--line);font-weight:900}
+::highlight(es-busca){background-color:#fff176}
+::highlight(es-busca-act){background-color:#ff9800;color:#000}

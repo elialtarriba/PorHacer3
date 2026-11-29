@@ -314,7 +314,7 @@ const Ajustes = {
           <label class="lbl">Usuario (opcional)<input data-c="usuario" value="${esc(w.usuario || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <label class="lbl">Contraseña (opcional)<span class="web-clave"><input data-c="clave" type="password" value="${esc(w.clave || '')}" autocomplete="new-password"><button type="button" class="web-ojo" data-ojo aria-label="Ver la contraseña">👁</button></span></label>
           <div class="web-btns"><button class="btn-pri" data-wguardar>💾 Guardar</button><button class="btn-sec" data-wprobar>🌐 Probar</button></div></div>`; }).join(''),
-          'Dos botones para la portada con <b>la web que quieras</b>. Al tocarlos se abre la web y, si has puesto la contraseña, se <b>copia</b> para que solo tengas que pegarla. Todo se guarda <b>solo en este aparato</b> (no va a la nube; sí va en la «📦 Copia completa»).');
+          'Dos botones para la portada con <b>la web que quieras</b>. Al tocarlos se abre la web y, si has puesto la contraseña, se <b>copia</b> para que solo tengas que pegarla. Se guarda en este aparato y también <b>en tu cuenta de la nube</b> (solo la ves tú): si el iPhone lo pierde, se recupera solo al entrar.');
   },
   e_webs(cont){
     $$('.web-cfg', cont).forEach(f => {

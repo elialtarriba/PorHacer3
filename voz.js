@@ -8,26 +8,30 @@ const Voz = {
   soportado(){ return !!(window.SpeechRecognition || window.webkitSpeechRecognition); },
 
   REGLAS: {
-    es: [[/\s*punto y aparte\s*/gi, '.\n'], [/\s*nueva l[ií]nea\s*/gi, '\n'],
+    es: [[/\s*(punto y aparte|nuevo p[aá]rrafo)\s*/gi, '.\n'], [/\s*nueva l[ií]nea\s*/gi, '\n'],
+         [/\s*\bpuntos suspensivos\b/gi, '…'], [/\s*\babr(e|ir) par[eé]ntesis\s*/gi, ' ('], [/\s*\bcierr(a|e|ar) par[eé]ntesis\b/gi, ')'],
+         [/\s*\babr(e|ir) comillas\s*/gi, ' «'], [/\s*\bcierr(a|e|ar) comillas\b/gi, '»'], [/\s+\bgui[oó]n\b\s*/gi, ' - '],
          [/\s*\babr(e|ir) (interrogaci[oó]n|pregunta)\s*/gi, ' ¿'], [/\s*\babr(e|ir) exclamaci[oó]n\s*/gi, ' ¡'],
          [/\s*\bcierr(a|e|ar) (interrogaci[oó]n|pregunta)\b/gi, '?'], [/\s*\bcierr(a|e|ar) exclamaci[oó]n\b/gi, '!'],
          [/\s*\bsigno de (interrogaci[oó]n|pregunta)\b/gi, '?'], [/\s*\bsigno de exclamaci[oó]n\b/gi, '!'],
          [/\s*\binterrogaci[oó]n\b/gi, '?'], [/\s*\bexclamaci[oó]n\b/gi, '!'],
          [/\s*\bdos puntos\b/gi, ':'], [/\s*\bpunto y coma\b/gi, ';'],
          [/\s*\bcoma\b/gi, ','], [/\s*\bpunto\b/gi, '.']],
-    ca: [[/\s*punt i a part\s*/gi, '.\n'], [/\s*l[ií]nia nova\s*/gi, '\n'],
+    ca: [[/\s*(punt i a part|par[aà]graf nou)\s*/gi, '.\n'], [/\s*l[ií]nia nova\s*/gi, '\n'],
+         [/\s*\bpunts suspensius\b/gi, '…'], [/\s*\bobr(e|ir) par[eè]ntesi\s*/gi, ' ('], [/\s*\btanc(a|ar) par[eè]ntesi\b/gi, ')'],
+         [/\s*\bobr(e|ir) cometes\s*/gi, ' «'], [/\s*\btanc(a|ar) cometes\b/gi, '»'],
          [/\s*\bsigne d'interrogaci[oó]\b/gi, '?'], [/\s*\binterrogant\b/gi, '?'], [/\s*\binterrogaci[oó]\b/gi, '?'],
          [/\s*\bsigne d'exclamaci[oó]\b/gi, '!'], [/\s*\bexclamaci[oó]\b/gi, '!'],
          [/\s*\bdos punts\b/gi, ':'], [/\s*\bpunt i coma\b/gi, ';'],
          [/\s*\bcoma\b/gi, ','], [/\s*\bpunt\b/gi, '.']],
-    en: [[/\s*new paragraph\s*/gi, '.\n'], [/\s*new line\s*/gi, '\n'], [/\s*\bcomma\b/gi, ','], [/\s*\b(full stop|period)\b/gi, '.'],
+    en: [[/\s*new paragraph\s*/gi, '.\n'], [/\s*new line\s*/gi, '\n'], [/\s*\bopen (bracket|parenthesis)\s*/gi, ' ('], [/\s*\bclose (bracket|parenthesis)\b/gi, ')'], [/\s*\bcomma\b/gi, ','], [/\s*\b(full stop|period)\b/gi, '.'],
          [/\s*\bquestion mark\b/gi, '?'], [/\s*\bexclamation (mark|point)\b/gi, '!'], [/\s*\bsemicolon\b/gi, ';'], [/\s*\bcolon\b/gi, ':']],
     fr: [[/\s*(nouveau paragraphe|point à la ligne)\s*/gi, '.\n'], [/\s*(à la ligne|nouvelle ligne)\s*/gi, '\n'], [/\s*\bvirgule\b/gi, ','], [/\s*point d'interrogation\b/gi, '?'], [/\s*\bpoint\b/gi, '.']]
   },
   NOMBRES: { es:'castellano', ca:'català', en:'English', fr:'français' },
   _limpiar(t, idioma){
     for(const [a,b] of (this.REGLAS[idioma.slice(0,2)] || this.REGLAS.es)) t = t.replace(a, b);
-    t = t.replace(/([¿¡])\s+/g, '$1').replace(/\s+([?!:;])/g, '$1');
+    t = t.replace(/([¿¡(«])\s+/g, '$1').replace(/\s+([?!:;)»…])/g, '$1');
     t = t.replace(/([?!])(?=[^\s.,?!:;)\n])/g, '$1 ');   // espacio después de ? y !
     t = t.replace(/^\s+/, '').replace(/([?!])\s*\.(?!\.)/g, '$1');   // «exclamación punto» → solo «!»
     return t.replace(/([.?!]\s+|\n)([¿¡]?)([a-záéíóúàèòïüçâêîôûëœñ])/g, (m,p,s2,l) => p + s2 + l.toUpperCase());
@@ -35,7 +39,11 @@ const Voz = {
 
   // Para el micro. La pantalla se actualiza YA, sin esperar al navegador
   // (en el iPhone, a veces el reconocimiento tarda o no avisa al terminar).
+  // V20.2: que la pantalla no se apague mientras dictas
+  async _wake(){ try{ if(!this._wl && navigator.wakeLock) this._wl = await navigator.wakeLock.request('screen'); }catch(e){} },
+  _soltar(){ try{ if(this._wl){ this._wl.release(); } }catch(e){} this._wl = null; },
   parar(){
+    this._soltar();
     // V19: si estaba a punto de volver a escuchar sola, se cancela
     if(this._sigueT){ clearTimeout(this._sigueT); this._sigueT = null; if(this._sigueBoton) this._sigueBoton.classList.remove('oyendo'); if(this._sigueEstado) this._sigueEstado.textContent = ''; }
     const ses = this.activo; if(!ses) return;
@@ -119,21 +127,37 @@ const Voz = {
       ses.span = document.createElement('span'); campo.appendChild(ses.span);
     }
     this.activo = ses;
+    if(op && op.seguir) this._wake();
     boton.classList.add('oyendo');
     if(estado){ estado.dataset.de = ses.id; estado.textContent = '🎙️ Te escucho' + (op && op.idioma ? ' (' + (this.NOMBRES[idioma.slice(0,2)] || idioma) + ')' : '') + '… pulsa otra vez el micro para parar'; }
 
     r.onresult = ev => {
+      // V20.2: se rehace el texto con todos los resultados (así no se repiten frases, que en el iPhone pasaba)
+      const fin = [];
       let interino = '';
-      for(let i = ev.resultIndex; i < ev.results.length; i++){
-        const t = ev.results[i][0].transcript;
-        if(ev.results[i].isFinal) ses.final += t + ' ';
-        else interino += t;
+      for(let i = 0; i < ev.results.length; i++){
+        const t = (ev.results[i][0].transcript || '').trim(); if(!t) continue;
+        if(ev.results[i].isFinal){
+          // algunos móviles repiten la frase anterior dentro de la nueva («hola» → «hola qué tal»): se queda la larga
+          const ult = fin[fin.length - 1];
+          if(ult && t.toLowerCase().startsWith(ult.toLowerCase())) fin[fin.length - 1] = t; else if(!(ult && ult.toLowerCase() === t.toLowerCase())) fin.push(t);
+        } else interino += (interino ? ' ' : '') + t;
       }
+      ses.final = fin.length ? fin.join(' ') + ' ' : '';
+      if(interino && ses.final && interino.toLowerCase().startsWith(ses.final.trim().toLowerCase())) interino = interino.slice(ses.final.trim().length).trim();
+      const may = x => !ses.base.trim() && x ? x.replace(/^([¿¡]?)(.)/, (m, a, b) => a + b.toUpperCase()) : x;
+      const limpio = x => may(this._limpiar(x, idioma).replace(/ +([,.?])/g, '$1'));
       // al parar, solo se guarda lo que ya es definitivo
-      let texto = this._limpiar(ses.final + (ses.parado ? '' : interino), idioma).replace(/ +([,.?])/g,'$1');
-      if(!ses.base.trim() && texto) texto = texto.replace(/^([¿¡]?)(.)/, (m, a, b) => a + b.toUpperCase());
+      const definitivo = limpio(ses.final), texto = ses.parado ? definitivo : limpio(ses.final + interino);
       if(texto) ses.oido = true;
-      if(ses.span) ses.span.textContent = texto; else if(ses.nodo) ses.nodo.nodeValue = texto; else if(!campo.isContentEditable) campo.value = ses.base + texto;
+      if(ses.span){
+        // lo seguro en negro y lo que aún está oyendo, más clarito
+        const igual = texto.startsWith(definitivo), a = igual ? definitivo : '', b = igual ? texto.slice(definitivo.length) : texto;
+        ses.span.textContent = a; if(b){ const i = document.createElement('span'); i.className = 'voz-oye'; i.textContent = b; ses.span.appendChild(i); }
+        // que se vea lo que dictas (la hoja baja sola)
+        const ah = Date.now(); if(!ses._vista || ah - ses._vista > 400){ ses._vista = ah; try{ ses.span.scrollIntoView({ block:'nearest', behavior:'smooth' }); }catch(e){} }
+      }
+      else if(ses.nodo) ses.nodo.nodeValue = texto; else if(!campo.isContentEditable) campo.value = ses.base + texto;
       campo.dispatchEvent(new Event('input', { bubbles:true }));
       if(campo.tagName === 'TEXTAREA') campo.scrollTop = campo.scrollHeight;
     };
@@ -161,16 +185,18 @@ const Voz = {
       this._apagar(ses);
       // V19 · el iPhone corta solo cada poco: si no se ha pulsado «Parar», se vuelve a escuchar donde estaba el cursor
       const mudos = ses.oido ? 0 : ((op && op._mudos) || 0) + 1;
-      if(solo && !ses.parado && op && op.seguir && !/not-allowed|audio-capture|network|language/.test(ses.error || '') && mudos <= 3 && ((op._auto || 0) < 60)){
+      if(solo && !ses.parado && op && op.seguir && !/not-allowed|audio-capture|network|language/.test(ses.error || '') && mudos <= 8 && ((op._auto || 0) < 300)){
         boton.classList.add('oyendo');
         let rango = null;
         try{ const sl = getSelection(); if(sl.rangeCount && campo.contains(sl.getRangeAt(0).startContainer)) rango = sl.getRangeAt(0).cloneRange(); }catch(e){}
         if(!rango){ rango = document.createRange(); rango.selectNodeContents(campo); rango.collapse(false); }
         this._sigueBoton = boton; this._sigueEstado = estado;
-        this._sigueT = setTimeout(() => { this._sigueT = null; if(this.activo) return; this.empezar(campo, boton, estado, { ...op, rango, _esperado:true, _reintento:true, _auto:(op._auto || 0) + 1, _mudos:mudos }); }, 250);
+        if(estado){ estado.dataset.de = ''; estado.textContent = '🎙️ Sigo escuchando… pulsa el micro para parar'; }
+        this._sigueT = setTimeout(() => { this._sigueT = null; if(this.activo) return; this.empezar(campo, boton, estado, { ...op, rango, _esperado:true, _reintento:true, _auto:(op._auto || 0) + 1, _mudos:mudos }); }, 150);
         if(ses.alTerminar) ses.alTerminar();
         return;
       }
+      if(!this.activo && !this._sigueT) this._soltar();
       if(!ses.oido && !ses.parado && estado){ estado.dataset.de = ''; estado.textContent = '🎙️ No te he oído. Pulsa otra vez el micro'; }
       if(ses.alTerminar) ses.alTerminar();
     };

@@ -474,7 +474,7 @@ function confirmarMio(tit, txt, si){
   });
 }
 // Crea un PDF (A4) a partir de un trozo de página hecho a medida y lo comparte o descarga
-async function pdfDeHtml(html, nombre, papel){
+async function pdfDeHtml(html, nombre, papel, op){   // V20: op.alTocar(clave) → lo marcado con data-toca se puede tocar en la vista previa
   papel = papel || '#ffffff';
   toast('📄 Preparando el PDF…', null, null, 20000);
   try{
@@ -514,18 +514,24 @@ async function pdfDeHtml(html, nombre, papel){
       doc.addImage(jpg, 'JPEG', 0, 0, pw, ph);
     }
     const blob = doc.output('blob'); nombre = String(nombre || 'documento').replace(/[^\w\- áéíóúñç]/gi, '').trim().slice(0, 50) + '.pdf';
+    // zonas que se pueden tocar (en % de cada hoja)
+    let zonas = null;
+    if(op && op.alTocar){ const zr = z.getBoundingClientRect(), esc2 = cv.width / zr.width, Hz = altoPag / esc2; zonas = [];
+      z.querySelectorAll('[data-toca]').forEach(el => { const r = el.getBoundingClientRect(), top = r.top - zr.top, hoja = Math.floor(top / Hz);
+        if(r.height < 2 || hoja >= hojas.length) return;
+        zonas.push({ k:el.dataset.toca, hoja, x:(r.left - zr.left) / zr.width * 100, y:(top - hoja * Hz) / Hz * 100, w:r.width / zr.width * 100, h:Math.min(r.height, Hz * (hoja + 1) - top) / Hz * 100 }); }); }
     $('#toast').classList.remove('ver');
-    verPdf(hojas, blob, nombre);      // primero se ve; se guarda solo si quieres
+    verPdf(hojas, blob, nombre, zonas ? { zonas, alTocar:op.alTocar, pista:op.pista } : null);      // primero se ve; se guarda solo si quieres
   }catch(e){ console.warn(e); toast('⚠️ No se pudo hacer el PDF'); }
   finally{ z.remove(); }
 }
 
 // Ver un PDF antes de guardarlo: ocupa toda la pantalla, se pasa hacia abajo y con dos dedos se amplía.
-function verPdf(hojas, blob, nombre){
+function verPdf(hojas, blob, nombre, op){
   const v = document.createElement('div'); v.className = 'vpd';
   v.innerHTML = `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>
-    <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
-    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
+    <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => op && op.zonas ? `<div class="vpd-hoja"><img src="${h}" alt="Hoja ${i + 1}" draggable="false">${op.zonas.filter(z => z.hoja === i).map(z => `<button class="vpd-toca" data-toca="${esc(z.k)}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%" aria-label="Ver"></button>`).join('')}</div>` : `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
+    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
   document.body.appendChild(v);
   const zona = $('.vpd-zona', v), hs = $('.vpd-hojas', v); let k = 1;
   // ampliar cambiando el ancho de las hojas: así se mueve con el dedo de forma normal (arriba, abajo y a los lados)
@@ -546,7 +552,8 @@ function verPdf(hojas, blob, nombre){
   const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); };
   const tecla = e => { if(e.key === 'Escape') cerrarV(); };
   document.addEventListener('keydown', tecla);
-  v.addEventListener('click', async e => { const b = e.target.closest('.vpd-b'); if(!b) return;
+  v.addEventListener('click', async e => { const tz = e.target.closest('.vpd-toca'); if(tz && op && op.alTocar){ op.alTocar(tz.dataset.toca); return; }
+    const b = e.target.closest('.vpd-b'); if(!b) return;
     if('x' in b.dataset) cerrarV();
     else if('mas' in b.dataset) zoom(k * 1.4); else if('menos' in b.dataset) zoom(k / 1.4);
     else if('imp' in b.dataset) imprimirHojas(hojas, nombre);

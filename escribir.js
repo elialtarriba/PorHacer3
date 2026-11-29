@@ -73,6 +73,10 @@ const Escribir = {
   saltos(T, H, paso, M, MB){
     T.querySelectorAll('[data-salto]').forEach(el => { el.style.marginTop = ''; el.removeAttribute('data-salto'); if(!el.getAttribute('style')) el.removeAttribute('style'); });
     for(const el of T.children){
+      if(el.hasAttribute('data-saltopag')){   // V20.2: salto de página → empieza en la hoja siguiente
+        const top = el.offsetTop, k = Math.floor(top / paso);
+        if(top > k * paso + M + 2){ const extra = (k + 1) * paso + M - top; const mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.style.marginTop = (mt + extra) + 'px'; el.setAttribute('data-salto', ''); }
+        continue; }
       if(el.offsetHeight >= H - M - MB) continue;            // más alto que una hoja: no se puede mover
       const top = el.offsetTop, bot = top + el.offsetHeight, k = Math.floor(top / paso), fin = k * paso + H - MB;
       if(bot > fin){ const extra = (k + 1) * paso + M - top; const mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.style.marginTop = (mt + extra) + 'px'; el.setAttribute('data-salto', ''); }
@@ -365,13 +369,14 @@ const Escribir = {
 
   /* ---------- Imprimir · PDF · .docx (botón «💾 Guardar ▾») ---------- */
   menuGuardar(){
-    const p = popMio(`<h3 class="mp-h">💾 Guardar o imprimir</h3>
+    const p = popMio(`<h3 class="mp-h">📤 Exportar, importar o imprimir</h3>
+      <button class="mp-op" data-g="importar"><span class="mp-ic">📥</span><span><b>Importar un documento</b><small>Word (.docx), Pages o PDF. Se abre con su formato para verlo y cambiarlo</small></span></button>
       <button class="mp-op" data-g="imp"><span class="mp-ic">🖨️</span><span><b>Imprimir</b><small>En hojas A4 de verdad, con letra de 12 (como Word), cabecera y pie</small></span></button>
       <button class="mp-op" data-g="pdf"><span class="mp-ic">📕</span><span><b>Guardar en PDF</b><small>Igual que al imprimir. Primero lo ves; después lo guardas o lo compartes</small></span></button>
       <button class="mp-op" data-g="docx"><span class="mp-ic">📄</span><span><b>Guardar en .docx</b><small>Para Word o Pages. El documento permanece abierto después de guardar</small></span></button>
       <div class="mp-fila"><button class="mp-b" data-x>Cancelar</button></div>`);
     p.onclick = e => { const b = e.target.closest('button'); if(!b) return; cerrarPopMio();
-      if(b.dataset.g === 'docx') this.docx(); else if(b.dataset.g === 'pdf') this.pdf(false); else if(b.dataset.g === 'imp') this.pdf(true); };
+      if(b.dataset.g === 'importar') this.elegirArchivo(); else if(b.dataset.g === 'docx') this.docx(); else if(b.dataset.g === 'pdf') this.pdf(false); else if(b.dataset.g === 'imp') this.pdf(true); };
   },
   // cada hoja, como imagen y A TAMAÑO REAL (A4 con letra de 12, como en Word): en el móvil las hojas se ven con la letra
   // grande para poder escribir, así que al imprimir se vuelve a repartir el texto en hojas de verdad
@@ -502,6 +507,7 @@ const Escribir = {
   },
   cmd(c, v){
     if(c==='undo' || c==='redo'){ Documentos.atras(this,c==='redo'); return; }
+    if(c === 'sangria' || c === 'sinSangria'){ $('#esTexto').focus(); this.sangria(c === 'sangria' ? 1 : -1); this.pintarBarra(); return; }
     const e = $('#esTexto'); e.focus();
     const s = getSelection(); if(!s.rangeCount || !e.contains(s.getRangeAt(0).startContainer)){ const r = document.createRange(); r.selectNodeContents(e); r.collapse(false); s.removeAllRanges(); s.addRange(r); }
     const quieto = s.isCollapsed;
@@ -538,12 +544,158 @@ const Escribir = {
     } else document.execCommand(c, false, v || null);
     this.pintarBarra(); this.cambio();
   },
+  /* ---------- V20.2 · Más como Word: sangría, interlineado, tablas, buscar y reemplazar, salto de página ---------- */
+  // los párrafos (bloques) que toca lo seleccionado; si hay texto suelto, se mete en su párrafo
+  bloquesSel(){
+    const e = $('#esTexto'), s = getSelection(); if(!s.rangeCount) return [];
+    const r = s.getRangeAt(0); if(!e.contains(r.startContainer)) return [];
+    const BLQ = /^(DIV|P|H[1-6]|UL|OL|TABLE|BLOCKQUOTE|PRE)$/;
+    const envolver = n => {   // texto suelto en la hoja → su propio <div>
+      let a = n, b = n; while(a.previousSibling && !(a.previousSibling.nodeType === 1 && BLQ.test(a.previousSibling.tagName))) a = a.previousSibling;
+      while(b.nextSibling && !(b.nextSibling.nodeType === 1 && BLQ.test(b.nextSibling.tagName))) b = b.nextSibling;
+      const d = document.createElement('div'); a.before(d); let x = a; while(x){ const sig = x === b ? null : x.nextSibling; d.appendChild(x); x = sig; } return d; };
+    const deNodo = n => { let x = n; while(x && x.parentNode !== e){ if(x.nodeType === 1 && (x.tagName === 'LI' || x.tagName === 'TD')) return x.tagName === 'TD' ? (x.querySelector('div,p') || x) : x; x = x.parentNode; }
+      if(!x) return null; if(x.nodeType === 3 || !BLQ.test(x.tagName)) return envolver(x); return x; };
+    const ini = deNodo(r.startContainer), fin = deNodo(r.endContainer); if(!ini) return [];
+    if(ini === fin) return [ini];
+    const out = []; let hay = false;
+    for(const c of e.querySelectorAll('div,p,h1,h2,h3,li,table,blockquote')){ if(c === ini) hay = true; if(hay && (c.parentNode === e || c.tagName === 'LI')) out.push(c); if(c === fin) break; }
+    return out.length ? out : [ini];
+  },
+  sangria(d){
+    const bs = this.bloquesSel(); if(!bs.length){ toast('Pon el cursor en el párrafo', null, null, 1200); return; }
+    if(bs.some(b => b.tagName === 'LI')){ document.execCommand(d > 0 ? 'indent' : 'outdent'); }
+    bs.filter(b => b.tagName !== 'LI').forEach(b => { const v = Math.max(0, (parseFloat(b.style.marginLeft) || 0) + d * 36); b.style.marginLeft = v ? v + 'px' : ''; if(!b.getAttribute('style')) b.removeAttribute('style'); });
+    this.paginar(); this.cambio();
+  },
+  menuInter(){
+    this.guardarCursor();
+    const bs = this.bloquesSel(), act = bs[0] ? (bs[0].style.lineHeight || '') : '';
+    const ops = [['1', 'Sencillo (1)'], ['1.15', '1,15'], ['1.5', '1,5'], ['2', 'Doble (2)'], ['', 'Normal de la app']];
+    const p = popMio(`<h3 class="mp-h">↕ Interlineado</h3><p class="mp-p">El espacio entre las líneas del párrafo (o de lo que tengas seleccionado), como en Word.</p>
+      ${ops.map(([v, t]) => `<button class="mp-op ${act === v ? 'on' : ''}" data-lh="${v}"><span class="mp-ic">↕</span><span><b>${t}</b></span></button>`).join('')}
+      <div class="mp-fila"><button class="mp-b" data-x>Cerrar</button></div>`);
+    p.onclick = e => { const b = e.target.closest('[data-lh],[data-x]'); if(!b) return; cerrarPopMio(); if(!('lh' in b.dataset)) return;
+      this.restaurarCursor(); const v = b.dataset.lh;
+      this.bloquesSel().forEach(x => { x.style.lineHeight = v; if(!x.getAttribute('style')) x.removeAttribute('style'); });
+      this.paginar(); this.cambio(); toast('↕ Interlineado ' + (v ? v.replace('.', ',') : 'normal'), null, null, 1100); };
+  },
+  // ▦ Tabla: poner una nueva o, con el cursor dentro de una, añadir o quitar filas y columnas
+  celdaAqui(){ const s = getSelection(); if(!s.rangeCount) return null; let n = s.getRangeAt(0).startContainer; while(n && n.id !== 'esTexto'){ if(n.tagName === 'TD' || n.tagName === 'TH') return n; n = n.parentNode; } return null; },
+  ESTILO_TD: 'border:1px solid #8a8a8a;padding:3px 6px;vertical-align:top',
+  menuTabla(){
+    this.guardarCursor();
+    const td = this.celdaAqui();
+    let F = 3, C = 3;
+    const pinta = () => {
+      const p = popMio(`<h3 class="mp-h">▦ Tabla</h3>
+        ${td ? `<p class="mp-p">Estás dentro de una tabla:</p>
+          <div class="es-tbops">
+            <button data-t="fArr">⬆ Fila arriba</button><button data-t="fAba">⬇ Fila debajo</button>
+            <button data-t="cIzq">⬅ Columna a la izq.</button><button data-t="cDer">➡ Columna a la der.</button>
+            <button data-t="fBor" class="peligro">✕ Quitar fila</button><button data-t="cBor" class="peligro">✕ Quitar columna</button>
+            <button data-t="fondo">🎨 Color de la celda</button><button data-t="tBor" class="peligro">🗑 Quitar la tabla</button>
+          </div><p class="mp-p" style="margin-top:12px">O pon otra tabla nueva:</p>` : '<p class="mp-p">¿Cuántas filas y columnas?</p>'}
+        <div class="es-tbn"><span>Filas</span><button data-n="F-">−</button><b>${F}</b><button data-n="F+">＋</button></div>
+        <div class="es-tbn"><span>Columnas</span><button data-n="C-">−</button><b>${C}</b><button data-n="C+">＋</button></div>
+        <div class="mp-fila"><button class="mp-b" data-x>Cerrar</button><button class="mp-b mp-pri" data-t="nueva">▦ Poner tabla</button></div>`);
+      p.onclick = ev => { const b = ev.target.closest('button'); if(!b) return;
+        if(b.dataset.n){ const [k, s2] = [b.dataset.n[0], b.dataset.n[1]]; if(k === 'F') F = Math.max(1, Math.min(40, F + (s2 === '+' ? 1 : -1))); else C = Math.max(1, Math.min(10, C + (s2 === '+' ? 1 : -1))); pinta(); return; }
+        if('x' in b.dataset){ cerrarPopMio(); return; }
+        const t = b.dataset.t; if(!t) return; cerrarPopMio(); this.restaurarCursor();
+        if(t === 'nueva') this.ponerTabla(F, C); else if(t === 'fondo') this.fondoCelda(td); else this.cambiarTabla(td, t); };
+    };
+    pinta();
+  },
+  ponerTabla(F, C){
+    const e = $('#esTexto'), bs = this.bloquesSel(), td = `<td style="${this.ESTILO_TD}"><br></td>`;
+    const html = `<table style="border-collapse:collapse;width:100%;table-layout:fixed">${Array.from({ length:F }, () => '<tr>' + td.repeat(C) + '</tr>').join('')}</table>`;
+    const tmp = document.createElement('div'); tmp.innerHTML = html + '<div><br></div>';
+    const tabla = tmp.firstChild, despues = tmp.lastChild;
+    let ref = bs.length ? bs[bs.length - 1] : null; while(ref && ref.parentNode !== e) ref = ref.parentNode;
+    if(ref){ const vacio = ref.tagName === 'DIV' && !ref.textContent.replace(/​/g, '').trim() && !ref.querySelector('img'); if(vacio){ ref.replaceWith(tabla); } else ref.after(tabla); }
+    else e.appendChild(tabla);
+    if(!tabla.nextSibling || tabla.nextSibling.tagName === 'TABLE') tabla.after(despues);
+    const r = document.createRange(), s = getSelection(); r.setStart(tabla.rows[0].cells[0], 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+    this.paginar(); this.cambio(); toast('▦ Tabla de ' + F + ' × ' + C + ' puesta. Toca ▦ Tabla con el cursor dentro para cambiarla', null, null, 3000);
+  },
+  cambiarTabla(td, t){
+    if(!td || !td.isConnected) return; const tr = td.parentNode, tabla = td.closest('table'), ci = td.cellIndex;
+    const nuevaCelda = ref => { const c = document.createElement('td'); c.setAttribute('style', (ref && ref.getAttribute('style')) || this.ESTILO_TD); c.style.backgroundColor = ''; c.innerHTML = '<br>'; return c; };
+    if(t === 'fArr' || t === 'fAba'){ const n = document.createElement('tr'); [...tr.cells].forEach(c => { const x = nuevaCelda(c); if(c.colSpan > 1) x.colSpan = c.colSpan; n.appendChild(x); }); t === 'fArr' ? tr.before(n) : tr.after(n); }
+    else if(t === 'cIzq' || t === 'cDer'){ [...tabla.rows].forEach(r => { const c = r.cells[Math.min(ci, r.cells.length - 1)]; if(!c) return; const x = nuevaCelda(c); t === 'cIzq' ? c.before(x) : c.after(x); }); }
+    else if(t === 'fBor'){ if(tabla.rows.length <= 1) return this.cambiarTabla(td, 'tBor'); tr.remove(); }
+    else if(t === 'cBor'){ if(Math.max(...[...tabla.rows].map(r => r.cells.length)) <= 1) return this.cambiarTabla(td, 'tBor'); [...tabla.rows].forEach(r => { const c = r.cells[Math.min(ci, r.cells.length - 1)]; if(c && r.cells.length > 1) c.remove(); }); }
+    else if(t === 'tBor'){ const html = tabla.outerHTML, sig = tabla.nextSibling; tabla.remove();
+      toast('🗑 Tabla quitada', 'Deshacer', () => { const tmp = document.createElement('div'); tmp.innerHTML = html; const x = tmp.firstChild; if(sig && sig.isConnected) sig.before(x); else $('#esTexto').appendChild(x); this.paginar(); this.cambio(); }, 6000); }
+    this.paginar(); this.cambio();
+  },
+  fondoCelda(td){
+    if(!td) return; const cols = ['', '#fde2e2', '#fce4d6', '#fff2cc', '#e2f0d9', '#ddebf7', '#e4dfec', '#ededed', '#c9c9c9'];
+    const p = popMio(`<h3 class="mp-h">🎨 Color de la celda</h3><div class="es-tbcols">${cols.map(c => `<button data-col="${c}" style="background:${c || '#fff'}">${c ? '' : '✕'}</button>`).join('')}</div><div class="mp-fila"><button class="mp-b" data-x>Cerrar</button></div>`);
+    p.onclick = e => { const b = e.target.closest('button'); if(!b) return; cerrarPopMio(); if(b.dataset.col == null) return; td.style.backgroundColor = b.dataset.col; this.cambio(); };
+  },
+  // ⤓ Salto de página: lo de después empieza en una hoja nueva (también al imprimir, en el PDF y en el .docx)
+  saltoPagina(){
+    const e = $('#esTexto'), bs = this.bloquesSel(); let ref = bs.length ? bs[bs.length - 1] : null; while(ref && ref.parentNode !== e) ref = ref.parentNode;
+    const d = document.createElement('div'); d.setAttribute('data-saltopag', ''); d.innerHTML = '<br>';
+    if(ref) ref.after(d); else e.appendChild(d);
+    const r = document.createRange(), s = getSelection(); r.setStart(d, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+    this.paginar(); this.cambio(); toast('⤓ Salto de página puesto', null, null, 1400);
+  },
+  // 🔍 Buscar y reemplazar (una barra encima de la hoja; no tapa el texto)
+  buscar(){
+    let b = $('#esBusca'); if(b){ b.remove(); this.marcarBusca([]); return; }
+    b = document.createElement('div'); b.id = 'esBusca'; b.className = 'es-busca';
+    b.innerHTML = `<div class="es-bf"><input id="esBQ" type="search" placeholder="Buscar…" autocomplete="off" enterkeyhint="search"><span id="esBN"></span><button data-b="ant" aria-label="Anterior">‹</button><button data-b="sig" aria-label="Siguiente">›</button><button data-b="x" aria-label="Cerrar">✕</button></div>
+      <div class="es-bf"><input id="esBR" placeholder="Cambiar por…" autocomplete="off" enterkeyhint="done"><button data-b="uno">Cambiar</button><button data-b="todo">Todos</button></div>`;
+    $('#esHoja').before(b);
+    const q = $('#esBQ'), rp = $('#esBR'); this._bi = 0;
+    q.oninput = () => { this._bi = 0; this.hallar(true); };
+    q.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); this.irHallado(1); } if(ev.key === 'Escape') this.buscar(); };
+    rp.onkeydown = ev => { if(ev.key === 'Escape') this.buscar(); };
+    b.addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });
+    b.onclick = ev => { const k = ev.target.closest('[data-b]'); if(!k) return; const a = k.dataset.b;
+      if(a === 'x') this.buscar(); else if(a === 'sig') this.irHallado(1); else if(a === 'ant') this.irHallado(-1);
+      else if(a === 'uno') this.reemplazar(false); else if(a === 'todo') this.reemplazar(true); };
+    setTimeout(() => q.focus(), 60);
+  },
+  hallar(ir){
+    const q = ($('#esBQ') || {}).value || '', e = $('#esTexto'), out = [];
+    if(q){ const nq = q.toLocaleLowerCase('es'), w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for(let n = w.nextNode(); n; n = w.nextNode()){ const t = n.nodeValue.toLocaleLowerCase('es'); let i = t.indexOf(nq); while(i >= 0){ out.push({ n, i, l:q.length }); i = t.indexOf(nq, i + Math.max(1, nq.length)); } } }
+    this._bres = out; if(this._bi >= out.length) this._bi = 0;
+    $('#esBN').textContent = q ? (out.length ? (this._bi + 1) + ' de ' + out.length : 'No está') : '';
+    this.marcarBusca(out); if(ir && out.length) this.verHallado();
+    return out;
+  },
+  rangoDe(m){ const r = document.createRange(); r.setStart(m.n, m.i); r.setEnd(m.n, m.i + m.l); return r; },
+  marcarBusca(ls){
+    try{ if(window.CSS && CSS.highlights && window.Highlight){ CSS.highlights.delete('es-busca'); CSS.highlights.delete('es-busca-act');
+      if(ls.length){ CSS.highlights.set('es-busca', new Highlight(...ls.map(m => this.rangoDe(m)))); if(ls[this._bi]) CSS.highlights.set('es-busca-act', new Highlight(this.rangoDe(ls[this._bi]))); } } }catch(e){}
+  },
+  verHallado(){
+    const m = (this._bres || [])[this._bi]; if(!m) return;
+    const r = this.rangoDe(m), h = $('#esHoja'), rc = r.getBoundingClientRect(), hc = h.getBoundingClientRect();
+    if(rc.top < hc.top + 40 || rc.bottom > hc.bottom - 40) h.scrollTop += rc.top - hc.top - hc.height / 3;
+    if(!(window.CSS && CSS.highlights)){ const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    this.marcarBusca(this._bres);
+    $('#esBN').textContent = (this._bi + 1) + ' de ' + this._bres.length;
+  },
+  irHallado(d){ const ls = this.hallar(false); if(!ls.length) return; this._bi = (this._bi + d + ls.length) % ls.length; this.verHallado(); },
+  reemplazar(todos){
+    const ls = this.hallar(false), por = ($('#esBR') || {}).value || ''; if(!ls.length){ toast('No hay nada que cambiar', null, null, 1200); return; }
+    const cambia = m => { m.n.nodeValue = m.n.nodeValue.slice(0, m.i) + por + m.n.nodeValue.slice(m.i + m.l); };
+    if(todos){ [...ls].reverse().forEach(cambia); toast('✓ ' + ls.length + (ls.length === 1 ? ' cambio' : ' cambios'), null, null, 1500); this._bi = 0; }
+    else { cambia(ls[this._bi]); }
+    this.cambio(); this.paginar(); this.hallar(true);
+  },
   pintarBarra(){
     const e = $('#esTexto'), s = getSelection(), dentro = s.rangeCount && e.contains(s.getRangeAt(0).startContainer);
     $$('#esBarra [data-c]').forEach(b => { const c = b.dataset.c; let on = false;
       if(dentro){ if(c === 'marcar') on = !!this.marcaAqui();
-        else if(['bold','italic','underline','insertUnorderedList','insertOrderedList','justifyCenter'].includes(c)){ try{ on = document.queryCommandState(c); }catch(err){} }
-        else if(c === 'justifyLeft'){ try{ on = !document.queryCommandState('justifyCenter') && !document.queryCommandState('justifyRight'); }catch(err){} } }
+        else if(['bold','italic','underline','strikeThrough','superscript','subscript','insertUnorderedList','insertOrderedList','justifyCenter','justifyRight','justifyFull'].includes(c)){ try{ on = document.queryCommandState(c); }catch(err){} }
+        else if(c === 'justifyLeft'){ try{ on = !document.queryCommandState('justifyCenter') && !document.queryCommandState('justifyRight') && !document.queryCommandState('justifyFull'); }catch(err){} } }
       b.classList.toggle('on', on); });
     const t = dentro ? this.tamAqui() : 'normal', sel = $('#esTam');
     sel.textContent = t === 'normal' ? 'Aa 12 pt ▾' : 'Aa ' + (t.startsWith('pt:') ? t.slice(3) + ' pt' : { peq:'Pequeña', grande:'Grande', titulo:'Título' }[t]) + ' ▾';
@@ -882,7 +1034,7 @@ const Escribir = {
     const p = popMio(`<h3 class="mp-h">📄 Mis escritos</h3>
       ${l.length ? `<div class="mp-notas">${l.map(d => `<button class="mp-nota es-it ${d.id === this.id ? 'on' : ''}" data-id="${d.id}"><span><b>${esc(this.tituloDe(d))}</b><small>${d.id === this.id ? '✏️ Abierto · ' : ''}${new Date(d.cambiado).toLocaleString('es-ES', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</small></span><em data-borrar="${d.id}" aria-label="Borrar">🗑️</em></button>`).join('')}</div>`
         : `<p class="es-vacio">📭 No tienes ningún escrito guardado.<br>No hay nada que borrar.</p>`}
-      <button class="mp-op" data-abrir><span class="mp-ic">📂</span><span><b>Abrir un archivo</b><small>Un .docx (Word o Pages) o un PDF</small></span></button>
+      <button class="mp-op" data-abrir><span class="mp-ic">📂</span><span><b>Abrir un archivo</b><small>Word (.docx), Pages o PDF</small></span></button>
       <div class="mp-fila"><button class="mp-b" data-x>Cerrar</button><button class="mp-b mp-pri" data-nuevo>＋ Nuevo escrito</button></div>`);
     p.onclick = async e => {
       const br = e.target.closest('[data-borrar]');
@@ -919,11 +1071,21 @@ const Escribir = {
   },
   pedirArchivo(quitarId){
     const i = document.createElement('input'); i.type = 'file';
-    i.accept = '.docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    i.accept = '.docx,.pdf,.pages,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.apple.pages,application/x-iwork-pages-sffpages,application/msword';
     i.onchange = () => { const f = i.files[0]; i.remove(); if(f) this.abrirArchivo(f, quitarId); };
     i.style.display = 'none'; document.body.appendChild(i); i.click();
   },
   async abrirArchivo(f, quitarId){
+    // V20.1: un .pages lleva dentro una copia en PDF (si la tiene, se abre esa); si no, se explica cómo pasarlo a Word
+    if(/\.pages$/i.test(f.name)){
+      let pdf = null;
+      try{ const z = await LeerArchivo.unzip(await f.arrayBuffer()), n = z.nombres.find(x => /(^|\/)QuickLook\/Preview\.pdf$/i.test(x)) || z.nombres.find(x => /preview\.pdf$/i.test(x));
+        if(n){ const b = await z.leer(n); if(b) pdf = new File([b], f.name.replace(/\.pages$/i, '') + '.pdf', { type:'application/pdf' }); } }catch(e){ console.warn(e); }
+      if(pdf){ toast('📄 Este Pages lleva una copia en PDF: la abro', null, null, 2500); return this.abrirArchivo(pdf, quitarId); }
+      popup({ tit:'📄 Archivo de Pages', html:'<p>Los archivos de Pages solo los sabe leer Pages. Para abrirlo aquí <b>con todo su formato</b>: en Pages, abre el documento › botón <b>⋯</b> (o Archivo) › <b>Exportar › Word</b>, guárdalo y luego impórtalo aquí. Así se abre igual que en Pages.</p>' });
+      return;
+    }
+    if(/\.doc$/i.test(f.name)){ popup({ tit:'📄 Word antiguo (.doc)', html:'<p>Este es el formato antiguo de Word. Ábrelo en Word o Pages y guárdalo como <b>.docx</b>; luego impórtalo aquí.</p>' }); return; }
     // un PDF: ¿verlo tal cual (con fotos y diseño) o pasar solo su texto a un escrito?
     if((/\.pdf$/i.test(f.name) || f.type === 'application/pdf') && !this._pdfTexto){
       const v = await popup({ tit:'📕 ' + f.name, html:`<button class="opcion opc2" data-v="ver">📕 Verlo tal cual<small>Con sus fotos y su diseño. Puedes escribir encima, subrayar con marcador y traducir palabras</small></button>
@@ -942,9 +1104,11 @@ const Escribir = {
     }catch(err){ console.warn(err); popAviso('Abrir', 'No se ha podido abrir este archivo. ¿Es un .docx o un PDF normal?'); return; }
     this.guardarYa();
     const figs = LeerArchivo.figs || []; LeerArchivo.figs = [];
+    const extra = (/\.docx$/i.test(f.name) && LeerArchivo.extra) || {}; LeerArchivo.extra = null;
     let quitado = null;
     const l = this.lista().filter(x => { if(x.id === quitarId || (x.id === this.id && this.vacio(x))){ if(x.id === quitarId) quitado = x; return false; } return true; });
     const d = { id:nuevoId('es'), titulo:nom, html, figs:[], creado:Date.now(), cambiado:Date.now() };
+    if(extra.orient) d.orient = extra.orient; if(extra.hf) d.hf = extra.hf;
     l.push(d); this.ponerLista(l); this.id = d.id;
     if(!this.activa()) soloVista('vEscribir');
     this.cargar(); $('#esHoja').scrollTop = 0;
@@ -1032,7 +1196,9 @@ const Escribir = {
     $('#esTitulo').addEventListener('input', () => this.cambio());
     $('#esBarra').addEventListener('mousedown', ev => { if(ev.target.closest('button')) ev.preventDefault(); });   // que no se pierda lo seleccionado
     $('#esBarra').addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return;
-      if(b.id === 'esFoto'){ this.guardarCursor(); this.fotoBoton(); } else if(b.id === 'esForma') this.figura(); else if(b.id === 'esEmoji') this.iconos(); else if(b.dataset.c) this.cmd(b.dataset.c, b.dataset.v); });
+      if(b.id === 'esFoto'){ this.guardarCursor(); this.fotoBoton(); } else if(b.id === 'esForma') this.figura(); else if(b.id === 'esEmoji') this.iconos();
+      else if(b.id === 'esInter') this.menuInter(); else if(b.id === 'esTabla') this.menuTabla(); else if(b.id === 'esSaltoP') this.saltoPagina(); else if(b.id === 'esBuscarB') this.buscar();
+      else if(b.dataset.c) this.cmd(b.dataset.c, b.dataset.v); });
     ['esTam', 'esTabB'].forEach(id => { $('#' + id).addEventListener('pointerdown', () => this.guardarCursor()); $('#' + id).addEventListener('mousedown', ev => ev.preventDefault()); });
     $('#esTam').onclick = () => this.menuTam();
     $('#esTabB').onclick = () => { this.restaurarCursor(); this.ponerTab(); };
@@ -1076,7 +1242,8 @@ const DocxSimple = {
   parrafos(raiz){
     const P = [];
     let cur = null;
-    const nuevo = (extra, el) => { cur = { runs:[], jc:extra.jc || null, pre:extra.pre || '', el:el || null, anclas:[] }; P.push(cur); };
+    const nuevo = (extra, el) => { cur = { runs:[], jc:extra.jc || null, pre:extra.pre || '', el:el || null, anclas:[], niv:extra.niv || 0, pp:extra.pp || null }; P.push(cur); };
+    const hx = v => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(v || ''); return m ? [m[1], m[2], m[3]].map(x => (+x).toString(16).padStart(2, '0')).join('') : (/^#[0-9a-f]{6}$/i.test(v || '') ? v.slice(1) : null); };
     const andar = (n, f, extra) => {
       if(n.nodeType === 3){
         const partes = n.nodeValue.replace(/\u200b/g, '').split('\n');
@@ -1093,7 +1260,13 @@ const DocxSimple = {
       if(st.color){ const m = /rgb\((\d+),\s*(\d+),\s*(\d+)/.exec(st.color); g.color = m ? [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join('') : (/^#[0-9a-f]{6}$/i.test(st.color) ? st.color.slice(1) : g.color); }
       if(st.fontFamily){ g.font = st.fontFamily.split(',')[0].replace(/["']/g, '').trim(); if(/^ui-/.test(g.font)) g.font = 'Arial Rounded MT Bold'; }
       if(/^[6-9]00$/.test(st.fontWeight || '')) g.b = true;
-      const bg = st.backgroundColor; if(bg && !/transparent|rgba\(0, 0, 0, 0\)/.test(bg)) g.hl = true;
+      const bg = st.backgroundColor; if(bg && !/transparent|rgba\(0, 0, 0, 0\)/.test(bg)){ g.hl = true; g.fondo = hx(bg); }
+      if(tag === 'S' || tag === 'STRIKE' || tag === 'DEL' || /line-through/.test(st.textDecoration || st.textDecorationLine || '')) g.s = true;
+      if(tag === 'SUP' || st.verticalAlign === 'super') g.va = 'superscript'; if(tag === 'SUB' || st.verticalAlign === 'sub') g.va = 'subscript';
+      if(st.textTransform === 'uppercase') g.caps = true;
+      if(n.hasAttribute && n.hasAttribute('data-saltopag')){ cur = null; P.push({ salto:true, runs:[], anclas:[] }); cur = null; return; }
+      // V20.1: una tabla va entera, con sus celdas
+      if(tag === 'TABLE'){ cur = null; P.push({ tabla:this.tablaDe(n), runs:[], anclas:[] }); cur = null; return; }
       if(tag === 'BR'){ nuevo(extra); return; }
       if(n.classList && n.classList.contains('es-tab')){ if(!cur) nuevo(extra); cur.runs.push({ tab:true, ...f }); return; }
       if(tag === 'IMG'){ const m = /^data:image\/(jpeg|jpg|png);base64,(.+)$/.exec(n.getAttribute('src') || ''); if(m){ nuevo({ ...extra, jc:'center', pre:'' }, n);   // cada foto en su propio párrafo, centrada
@@ -1101,8 +1274,19 @@ const DocxSimple = {
       const bloque = /^(DIV|P|LI|H1|H2|H3|BLOCKQUOTE)$/.test(tag);
       let ex = extra;
       if(bloque){
-        ex = { ...extra, jc:(st.textAlign === 'center' ? 'center' : st.textAlign === 'right' ? 'right' : extra.jc) };
-        if(tag === 'LI'){ const ol = n.parentElement && n.parentElement.tagName === 'OL'; ex.pre = ol ? ([...n.parentElement.children].indexOf(n) + 1) + '. ' : '•  '; }
+        ex = { ...extra, jc:(st.textAlign === 'center' ? 'center' : st.textAlign === 'right' ? 'right' : st.textAlign === 'justify' ? 'both' : extra.jc), pp:null };
+        // sangrías, espacios y fondo del párrafo (los de un .docx importado)
+        const px = v => parseFloat(v) || 0, pp = {};
+        if(px(st.marginLeft)) pp.ml = px(st.marginLeft); if(px(st.textIndent)) pp.ti = px(st.textIndent);
+        if(px(st.paddingTop)) pp.pt = px(st.paddingTop); if(px(st.paddingBottom)) pp.pb = px(st.paddingBottom);
+        if(st.lineHeight && /^[\d.]+$/.test(st.lineHeight)) pp.lh = +st.lineHeight; else if(/px$/.test(st.lineHeight || '')) pp.lhpx = px(st.lineHeight);
+        if(st.backgroundColor && hx(st.backgroundColor)) pp.bg = hx(st.backgroundColor);
+        if(Object.keys(pp).length) ex.pp = pp;
+        if(tag === 'LI'){ const pa = n.parentElement, ol = pa && pa.tagName === 'OL'; let niv = 0; for(let a = pa; a && a !== raiz; a = a.parentElement) if(/^(UL|OL)$/.test(a.tagName)) niv++;
+          ex.niv = niv; const ini = ol ? (+pa.getAttribute('start') || 1) : 1, lt = (pa && pa.style.listStyleType) || '', k = [...pa.children].filter(c => c.tagName === 'LI').indexOf(n) + ini;
+          const rom = v => { const t = [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']]; let o = ''; for(const [n2, l] of t) while(v >= n2){ o += l; v -= n2; } return o; };
+          ex.pre = ol ? (/alpha/.test(lt) ? String.fromCharCode(96 + ((k - 1) % 26) + 1) : /roman/.test(lt) ? rom(k) : k) + '. ' : (/circle/.test(lt) ? '◦  ' : /square/.test(lt) ? '▪  ' : '•  ');
+          if(/upper/.test(lt)) ex.pre = ex.pre.toUpperCase(); }
         if(/^H/.test(tag)){ g.b = true; g.sz = tag === 'H1' ? 48 : 36; }
         const pri = n.firstElementChild; if(!(pri && pri === n.firstChild && /^(UL|OL|DIV|P)$/.test(pri.tagName))) nuevo(ex, n);   // un bloque que solo envuelve otro no hace párrafo vacío
       }
@@ -1110,7 +1294,20 @@ const DocxSimple = {
       if(bloque) cur = null;
     };
     [...raiz.childNodes].forEach(c => andar(c, {}, {}));
-    return P.filter((p, i) => p.runs.length || p.pre || i < P.length - 1);
+    return P.filter((p, i) => p.tabla || p.salto || p.runs.length || p.pre || i < P.length - 1);
+  },
+  // V20.1: una tabla del editor → filas y celdas (con columnas y filas unidas)
+  tablaDe(t){
+    const filas = [...t.rows], ocup = [], out = [];
+    let ncol = 0;
+    filas.forEach((tr, i) => { let col = 0; ocup[i] = ocup[i] || []; const fila = [];
+      for(const td of tr.cells){ while(ocup[i][col]) { fila.push({ sigue:true, col, span:ocup[i][col].span, ref:ocup[i][col].ref }); col += ocup[i][col].span; }
+        const cs = +td.colSpan || 1, rs = +td.rowSpan || 1, c = { td, col, span:cs, rs, ps:this.parrafos(td) };
+        for(let k = 1; k < rs; k++){ ocup[i + k] = ocup[i + k] || []; ocup[i + k][col] = { span:cs, ref:c }; }
+        fila.push(c); col += cs; }
+      while(ocup[i][col]){ fila.push({ sigue:true, col, span:ocup[i][col].span, ref:ocup[i][col].ref }); col += ocup[i][col].span; }
+      ncol = Math.max(ncol, col); out.push(fila); });
+    return { filas:out, ncol };
   },
   K: 8467,   // 1 px de la pantalla ≈ 2/3 de punto (18 px en pantalla = 12 pt en Word), en EMU
   // cada figura se engancha al párrafo que tiene al lado, a la misma distancia
@@ -1144,8 +1341,22 @@ const DocxSimple = {
       + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${ancho}" cy="${alto}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   },
   documento(tit, raiz, figs, papel){
-    const run = r => r.img ? this.dibujo(r.img) : r.tab ? '<w:r><w:tab/></w:r>' : `<w:r><w:rPr><w:rFonts w:ascii="${this.x(r.font || 'Calibri')}" w:hAnsi="${this.x(r.font || 'Calibri')}" w:cs="${this.x(r.font || 'Calibri')}"/>${r.b ? '<w:b/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.i ? '<w:i/>' : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? '<w:highlight w:val="yellow"/>' : ''}<w:sz w:val="${r.sz || 24}"/></w:rPr><w:t xml:space="preserve">${this.x(r.t)}</w:t></w:r>`;
-    const par = p => `<w:p><w:pPr><w:spacing w:after="0" w:line="372" w:lineRule="atLeast"/>${p.runs.some(r => r.tab) ? this.tabsXml() : ''}${p.pre ? '<w:ind w:left="360" w:hanging="360"/>' : ''}${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}</w:pPr>${(p.anclas || []).map(a => this.dibujoAncla(a)).join('')}${p.pre ? run({ t:p.pre, sz:p.runs[0] && p.runs[0].sz }) : ''}${p.runs.map(run).join('')}</w:p>`;
+    const run = r => r.img ? this.dibujo(r.img) : r.tab ? '<w:r><w:tab/></w:r>' : `<w:r><w:rPr><w:rFonts w:ascii="${this.x(r.font || 'Calibri')}" w:hAnsi="${this.x(r.font || 'Calibri')}" w:cs="${this.x(r.font || 'Calibri')}"/>${r.b ? '<w:b/>' : ''}${r.color ? `<w:color w:val="${r.color}"/>` : ''}${r.i ? '<w:i/>' : ''}${r.caps ? '<w:caps/>' : ''}${r.s ? '<w:strike/>' : ''}${r.u ? '<w:u w:val="single"/>' : ''}${r.hl ? (r.fondo && !/^ff(ff|f3)(00|a3)$/i.test(r.fondo) ? `<w:shd w:val="clear" w:color="auto" w:fill="${r.fondo}"/>` : '<w:highlight w:val="yellow"/>') : ''}<w:sz w:val="${r.sz || 24}"/>${r.va ? `<w:vertAlign w:val="${r.va}"/>` : ''}</w:rPr><w:t xml:space="preserve">${this.x(r.t)}</w:t></w:r>`;
+    const T = v => Math.round(v / 0.075);   // px → twips
+    const esp = q => !q ? '<w:spacing w:after="0" w:line="372" w:lineRule="atLeast"/>' : `<w:spacing w:before="${T(q.pt || 0)}" w:after="${T(q.pb || 0)}" ${q.lh ? `w:line="${Math.round(q.lh * 240)}" w:lineRule="auto"` : q.lhpx ? `w:line="${T(q.lhpx)}" w:lineRule="atLeast"` : 'w:line="372" w:lineRule="atLeast"'}/>`;
+    const sang = p => { const q = p.pp || {}; if(p.pre) return `<w:ind w:left="${360 * (p.niv || 1)}" w:hanging="360"/>`; if(!q.ml && !q.ti) return ''; return `<w:ind w:left="${T(q.ml || 0)}"${q.ti > 0 ? ` w:firstLine="${T(q.ti)}"` : q.ti < 0 ? ` w:hanging="${T(-q.ti)}"` : ''}/>`; };
+    const par = p => p.salto ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : p.tabla ? tbl(p.tabla) : `<w:p><w:pPr>${p.pp && p.pp.bg ? `<w:shd w:val="clear" w:color="auto" w:fill="${p.pp.bg}"/>` : ''}${esp(p.pp)}${p.runs.some(r => r.tab) ? this.tabsXml() : ''}${sang(p)}${p.jc ? `<w:jc w:val="${p.jc}"/>` : ''}</w:pPr>${(p.anclas || []).map(a => this.dibujoAncla(a)).join('')}${p.pre ? run({ t:p.pre, sz:p.runs[0] && p.runs[0].sz }) : ''}${p.runs.map(run).join('')}</w:p>`;
+    // tabla: cada celda con sus párrafos (Word pide al menos un párrafo por celda y uno después de la tabla)
+    const tbl = t => { const ancho = 9070, cw = Math.round(ancho / Math.max(1, t.ncol));
+      return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(b => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="8A8A8A"/>`).join('')}</w:tblBorders><w:tblLayout w:type="autofit"/><w:tblCellMar><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tblCellMar></w:tblPr>`
+        + `<w:tblGrid>${Array.from({ length:t.ncol }, () => `<w:gridCol w:w="${cw}"/>`).join('')}</w:tblGrid>`
+        + t.filas.map(f => `<w:tr>${f.map(c => { const span = c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : '';
+          if(c.sigue) return `<w:tc><w:tcPr><w:tcW w:w="${cw * c.span}" w:type="dxa"/>${span}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
+          const st = c.td.style, fondo = (() => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(st.backgroundColor || ''); return m ? [m[1], m[2], m[3]].map(x => (+x).toString(16).padStart(2, '0')).join('') : ''; })();
+          const va = st.verticalAlign === 'middle' ? 'center' : st.verticalAlign === 'bottom' ? 'bottom' : '';
+          const dentro = c.ps.length ? c.ps.map(par).join('') : '<w:p/>';
+          return `<w:tc><w:tcPr><w:tcW w:w="${cw * c.span}" w:type="dxa"/>${span}${c.rs > 1 ? '<w:vMerge w:val="restart"/>' : ''}${fondo ? `<w:shd w:val="clear" w:color="auto" w:fill="${fondo}"/>` : ''}${va ? `<w:vAlign w:val="${va}"/>` : ''}</w:tcPr>${dentro}${/<\/w:tbl>$/.test(dentro) ? '<w:p/>' : ''}</w:tc>`; }).join('')}</w:tr>`).join('')
+        + '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>'; };
     const ps = this.parrafos(raiz); if(!ps.length) ps.push({ runs:[], anclas:[] });
     this.anclas(ps, figs, raiz, papel);
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -1247,65 +1458,243 @@ const LeerArchivo = {
       return new Uint8Array(await new Response(s).arrayBuffer()); };
     return { nombres:Object.keys(out), leer };
   },
-  figs: [],
+  figs: [], extra: null,
+  // V20.1: lee el .docx con su formato (estilos del documento, letra, tamaño, colores, subrayado de color, tachado,
+  // listas con números o puntos y niveles, sangrías, espacios, tablas, cuadros de texto, fotos, cabecera y pie, hoja horizontal)
   async docx(f){
-    this.figs = [];
+    this.figs = []; this.extra = {};
     const z = await this.unzip(await f.arrayBuffer()), dec = new TextDecoder();
-    const xml = dec.decode(await z.leer('word/document.xml'));
-    const relsTxt = await z.leer('word/_rels/document.xml.rels'), rels = {};
-    if(relsTxt){ const rd = new DOMParser().parseFromString(dec.decode(relsTxt), 'application/xml'); [...rd.getElementsByTagName('Relationship')].forEach(r => rels[r.getAttribute('Id')] = r.getAttribute('Target')); }
-    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const leerXml = async nom => { const b = await z.leer(nom); return b ? new DOMParser().parseFromString(dec.decode(b), 'application/xml') : null; };
+    const doc = await leerXml('word/document.xml'); if(!doc) throw new Error('docx');
     const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-    const hijos = (n, ln) => [...n.childNodes].filter(c => c.localName === ln);
-    const uno = (n, ln) => n.getElementsByTagNameNS(W, ln)[0];
-    const val = n => n && (n.getAttributeNS(W, 'val') || n.getAttribute('w:val'));
+    const hijos = (n, ln) => n ? [...n.childNodes].filter(c => c.localName === ln) : [];
+    const hijo = (n, ln) => hijos(n, ln)[0] || null;
+    const at = (n, a) => n ? (n.getAttributeNS(W, a) || n.getAttribute('w:' + a)) : null;
+    const val = n => at(n, 'val');
+    const on = n => !!n && !/^(0|false|off)$/i.test(val(n) || '');
     const esc2 = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const fotos = {};
-    const foto = async id => { if(fotos[id] !== undefined) return fotos[id]; const t = rels[id]; let src = '';
-      if(t){ const bytes = await z.leer('word/' + t.replace(/^\/?word\//, '')); if(bytes){ const ext = (t.split('.').pop() || 'png').toLowerCase();
+    const rels = async parte => { const r = await leerXml(parte.replace(/([^/]+)$/, '_rels/$1.rels')), out = {}; if(r) [...r.getElementsByTagName('Relationship')].forEach(x => out[x.getAttribute('Id')] = { t:x.getAttribute('Target'), m:x.getAttribute('TargetMode') }); return out; };
+    const tw = v => Math.round((+v || 0) * 0.075 * 10) / 10;   // twips → px (18 px = 12 pt, como el editor)
+    // --- tema (letras del tema) ---
+    const tema = {}; try{ const th = await leerXml('word/theme/theme1.xml'); if(th){ const lat = (q) => { const e = [...th.getElementsByTagName('*')].find(x => x.localName === q); const l = e && [...e.childNodes].find(x => x.localName === 'latin'); return l ? l.getAttribute('typeface') : ''; }; tema.major = lat('majorFont'); tema.minor = lat('minorFont'); } }catch(e){}
+    // --- estilos ---
+    const ST = {}, sx = await leerXml('word/styles.xml'); let defR = null, defP = null, defParaStyle = null;
+    if(sx){
+      const dd = [...sx.getElementsByTagNameNS(W, 'docDefaults')][0];
+      if(dd){ defR = hijo(hijo(dd, 'rPrDefault'), 'rPr'); defP = hijo(hijo(dd, 'pPrDefault'), 'pPr'); }
+      for(const s of sx.getElementsByTagNameNS(W, 'style')){ const id = at(s, 'styleId'); if(!id) continue;
+        ST[id] = { tipo:at(s, 'type'), base:val(hijo(s, 'basedOn')), nombre:(val(hijo(s, 'name')) || '').toLowerCase(), pPr:hijo(s, 'pPr'), rPr:hijo(s, 'rPr'), tblPr:hijo(s, 'tblPr') };
+        if(at(s, 'type') === 'paragraph' && (at(s, 'default') === '1' || at(s, 'default') === 'true')) defParaStyle = id; }
+    }
+    const cadena = id => { const out = []; let n = 0; while(id && ST[id] && n++ < 20){ out.unshift(ST[id]); id = ST[id].base; } return out; };
+    // propiedades de letra: se van sumando (por defecto → estilo → directo)
+    const leerR = (rPr, R) => { if(!rPr) return R;
+      const g = ln => hijo(rPr, ln);
+      if(g('b')) R.b = on(g('b')); if(g('i')) R.i = on(g('i'));
+      if(g('u')) R.u = val(g('u')) && val(g('u')) !== 'none';
+      if(g('strike')) R.s = on(g('strike')); if(g('dstrike')) R.s = on(g('dstrike'));
+      if(g('caps')) R.caps = on(g('caps')); if(g('smallCaps')) R.sc = on(g('smallCaps'));
+      if(g('vanish')) R.oculto = on(g('vanish'));
+      if(g('sz')) R.sz = +val(g('sz'));
+      if(g('color')){ const c = val(g('color')); R.color = c && /^[0-9a-f]{6}$/i.test(c) ? c : (c === 'auto' ? null : R.color); }
+      if(g('highlight')){ const h = val(g('highlight')); R.hl = h && h !== 'none' ? h : null; }
+      if(g('shd')){ const fl = at(g('shd'), 'fill'); if(fl && /^[0-9a-f]{6}$/i.test(fl) && fl.toUpperCase() !== 'FFFFFF') R.shd = fl; }
+      if(g('vertAlign')){ const v = val(g('vertAlign')); R.va = v === 'superscript' ? 'sup' : v === 'subscript' ? 'sub' : null; }
+      if(g('rFonts')){ const f = g('rFonts'), t = at(f, 'asciiTheme') || at(f, 'hAnsiTheme'); R.font = at(f, 'ascii') || at(f, 'hAnsi') || (t ? (/major/.test(t) ? tema.major : tema.minor) : '') || R.font; }
+      if(g('rStyle') && ST[val(g('rStyle'))]) cadena(val(g('rStyle'))).forEach(s => leerR(s.rPr, R));
+      return R; };
+    // propiedades de párrafo
+    const leerP = (pPr, P) => { if(!pPr) return P;
+      const g = ln => hijo(pPr, ln);
+      if(g('jc')){ const j = val(g('jc')); P.jc = j === 'both' || j === 'distribute' ? 'justify' : j === 'end' ? 'right' : j === 'start' ? 'left' : j; }
+      if(g('ind')){ const n = g('ind'), l = at(n, 'left') ?? at(n, 'start'), fl = at(n, 'firstLine'), hg = at(n, 'hanging');
+        if(l != null) P.ml = tw(l); if(fl != null) P.ti = tw(fl); if(hg != null) P.ti = -tw(hg); }
+      if(g('spacing')){ const n = g('spacing'), b = at(n, 'before'), a = at(n, 'after'), ln = at(n, 'line'), lr = at(n, 'lineRule');
+        if(b != null && at(n, 'beforeAutospacing') !== '1') P.pt = tw(b); if(a != null && at(n, 'afterAutospacing') !== '1') P.pb = tw(a);
+        if(ln != null){ if(!lr || lr === 'auto') P.lh = Math.round(+ln / 240 * 100) / 100; else P.lhpx = tw(ln); } }
+      if(g('shd')){ const fl = at(g('shd'), 'fill'); if(fl && /^[0-9a-f]{6}$/i.test(fl) && fl.toUpperCase() !== 'FFFFFF') P.bg = fl; }
+      if(g('numPr')){ const np = g('numPr'); P.numId = val(hijo(np, 'numId')); P.ilvl = +(val(hijo(np, 'ilvl')) || 0); }
+      if(g('pageBreakBefore') && on(g('pageBreakBefore'))) P.salto = true;
+      if(g('pBdr')){ const b = g('pBdr'); P.bordes = ['top', 'bottom', 'left', 'right'].filter(l => { const e = hijo(b, l); return e && val(e) && val(e) !== 'none' && val(e) !== 'nil'; })
+        .map(l => { const e = hijo(b, l), c = at(e, 'color'); return `border-${l}:${Math.max(1, Math.round((+at(e, 'sz') || 4) / 8))}px solid ${c && /^[0-9a-f]{6}$/i.test(c) ? '#' + c : '#9a9a9a'}`; }); }
+      if(g('outlineLvl')) P.nivel = +val(g('outlineLvl'));
+      return P; };
+    // --- números y viñetas ---
+    const NUM = {}, ABS = {}, nx = await leerXml('word/numbering.xml');
+    if(nx){
+      for(const a of nx.getElementsByTagNameNS(W, 'abstractNum')){ const lv = {};
+        for(const l of hijos(a, 'lvl')) lv[+at(l, 'ilvl')] = { fmt:val(hijo(l, 'numFmt')) || 'decimal', start:+(val(hijo(l, 'start')) || 1), txt:val(hijo(l, 'lvlText')) || '', pPr:hijo(l, 'pPr'), rPr:hijo(l, 'rPr') };
+        ABS[at(a, 'abstractNumId')] = lv; }
+      for(const n of nx.getElementsByTagNameNS(W, 'num')){ const ov = {}; for(const o of hijos(n, 'lvlOverride')){ const so = hijo(o, 'startOverride'); if(so) ov[+at(o, 'ilvl')] = +val(so); }
+        NUM[at(n, 'numId')] = { abs:val(hijo(n, 'abstractNumId')), ov }; }
+    }
+    const nivelDe = (numId, ilvl) => { const n = NUM[numId]; if(!n || numId === '0') return null; const l = (ABS[n.abs] || {})[ilvl] || { fmt:'decimal', start:1, txt:'' }; return { ...l, start:n.ov[ilvl] != null ? n.ov[ilvl] : l.start }; };
+    const LST = { decimal:'decimal', lowerLetter:'lower-alpha', upperLetter:'upper-alpha', lowerRoman:'lower-roman', upperRoman:'upper-roman', decimalZero:'decimal-leading-zero' };
+    const HL = { yellow:'#ffff00', green:'#00ff00', cyan:'#00ffff', magenta:'#ff00ff', blue:'#0000ff', red:'#ff0000', darkBlue:'#000080', darkCyan:'#008080', darkGreen:'#008000', darkMagenta:'#800080', darkRed:'#800000', darkYellow:'#808000', darkGray:'#808080', lightGray:'#c0c0c0', black:'#000000', white:'#ffffff' };
+    const base = () => { const R = {}; leerR(defR, R); if(R.sz == null) R.sz = 20; return R; };
+    const span = (t, R) => {
+      if(R.oculto) return '';
+      const st = [];
+      if(R.font) st.push(`font-family:'${R.font.replace(/'/g, '')}'`);
+      if(R.sz && R.sz !== 24) st.push('font-size:' + Math.round(R.sz * .75 * 10) / 10 + 'px');
+      if(R.color && R.color.toUpperCase() !== '000000') st.push('color:#' + R.color);
+      else if(R.link) st.push('color:#0563c1');
+      if(R.hl && HL[R.hl]) st.push('background-color:' + HL[R.hl]); else if(R.shd) st.push('background-color:#' + R.shd);
+      if(R.caps) st.push('text-transform:uppercase'); if(R.sc) st.push('font-variant:small-caps');
+      if(st.length) t = `<span style="${st.join(';')}">${t}</span>`;
+      if(R.va) t = `<${R.va}>${t}</${R.va}>`;
+      if(R.s) t = `<s>${t}</s>`; if(R.u || R.link) t = `<u>${t}</u>`; if(R.i) t = `<i>${t}</i>`; if(R.b) t = `<b>${t}</b>`;
+      return t; };
+    const docRels = await rels('word/document.xml'), fotos = {};
+    const foto = async (id, rl) => { const k = id; if(fotos[k] !== undefined) return fotos[k]; const t = rl[id] && rl[id].t; let src = '';
+      if(t && rl[id].m !== 'External'){ const bytes = await z.leer('word/' + t.replace(/^\/?word\//, '')); if(bytes){ const ext = (t.split('.').pop() || 'png').toLowerCase();
         const tipo = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'gif' ? 'image/gif' : 'image/png';
-        try{ src = await aligerarImg(new Blob([bytes], { type:tipo }), 1100, .72); }catch(e){} } }
-      return fotos[id] = src; };
-    let html = '', lista = null;
-    const cuerpo = uno(doc, 'body') || doc.documentElement;
-    for(const p of [...cuerpo.getElementsByTagNameNS(W, 'p')]){
-      if(p.parentNode && p.parentNode.localName !== 'body' && p.parentNode.localName !== 'tc' && p.parentNode.localName !== 'sdtContent') { /* dentro de cuadros: igual se lee */ }
-      const pPr = hijos(p, 'pPr')[0], jc = pPr && val(uno(pPr, 'jc')), numPr = pPr && uno(pPr, 'numPr'), estilo = pPr && val(uno(pPr, 'pStyle')) || '';
-      let ph = '';
-      for(const r of p.getElementsByTagNameNS(W, 'r')){
-        const rPr = hijos(r, 'rPr')[0];
-        const b = rPr && uno(rPr, 'b') && val(uno(rPr, 'b')) !== '0' && val(uno(rPr, 'b')) !== 'false';
-        const i = rPr && uno(rPr, 'i') && val(uno(rPr, 'i')) !== '0';
-        const u = rPr && uno(rPr, 'u') && val(uno(rPr, 'u')) !== 'none';
-        const hl = rPr && (uno(rPr, 'highlight') || uno(rPr, 'shd'));
-        const sz = rPr && +val(uno(rPr, 'sz'));
-        for(const c of r.childNodes){
-          if(c.localName === 't'){ let t = esc2(c.textContent); if(!t) continue;
-            const st = []; if(sz && Math.abs(sz / 2 - 12) > 1.5) st.push('font-size:' + Math.round(sz * .75) + 'px'); if(hl) st.push('background-color:#fff3a3');
-            if(st.length) t = `<span style="${st.join(';')}">${t}</span>`; if(u) t = `<u>${t}</u>`; if(i) t = `<i>${t}</i>`; if(b) t = `<b>${t}</b>`; ph += t; }
-          else if(c.localName === 'tab') ph += '&emsp;';
-          else if(c.localName === 'br') ph += '<br>';
-          else if(c.localName === 'drawing' && [...c.getElementsByTagName('*')].some(x => x.localName === 'docPr' && /^PorHacer3:/.test(x.getAttribute('descr') || ''))){
-            // una figura hecha aquí: vuelve a ser una figura que se mueve
-            const todos = [...c.getElementsByTagName('*')], dp = todos.find(x => x.localName === 'docPr'), off = nom => { const p = todos.find(x => x.localName === nom); const o = p && [...p.getElementsByTagName('*')].find(x => x.localName === 'posOffset'); return o ? +o.textContent || 0 : 0; };
-            try{ const F = JSON.parse(dp.getAttribute('descr').slice(10)), k = this.figs.length;
-              this.figs.push({ ...F, ancla:k, dx:off('positionH') / DocxSimple.K, dy:off('positionV') / DocxSimple.K }); ph += `<span data-ancla="${k}"></span>`; }catch(e){}
+        if(/^(png|jpe?g|gif)$/.test(ext)) try{ src = await aligerarImg(new Blob([bytes], { type:tipo }), 1400, .8); }catch(e){} } }
+      return fotos[k] = src; };
+    const todosDe = n => [...n.getElementsByTagName('*')];
+    // --- un párrafo → HTML (y lo que lleve dentro: fotos, cuadros de texto) ---
+    const parrafo = async (p, rl, pEstiloBase) => {
+      const pPr = hijo(p, 'pPr'), sid = val(hijo(pPr, 'pStyle')) || defParaStyle || pEstiloBase;
+      const P = {}; leerP(defP, P); cadena(sid).forEach(s => leerP(s.pPr, P)); leerP(pPr, P);
+      const Rp = base(); cadena(sid).forEach(s => leerR(s.rPr, Rp));
+      const nomEst = (ST[sid] && ST[sid].nombre) || '';
+      if(/^(heading 1|title)$/.test(nomEst) && !cadena(sid).some(s => s.rPr && hijo(s.rPr, 'sz'))){ Rp.sz = 48; Rp.b = true; }
+      let ph = '', despues = '';
+      const correr = async (n, link) => {
+        for(const c of n.childNodes){
+          const ln = c.localName;
+          if(ln === 'r'){
+            const R = { ...Rp, link }; leerR(hijo(c, 'rPr'), R);
+            for(let k of c.childNodes){
+              if(k.localName === 'AlternateContent'){ const ch = hijo(k, 'Choice') || hijo(k, 'Fallback'); k = ch && ch.firstElementChild ? ch.firstElementChild : k; }
+              const kn = k.localName;
+              if(kn === 't'){ const t = esc2(k.textContent); if(t) ph += span(t, R); }
+              else if(kn === 'tab' || kn === 'ptab') ph += '<span class="es-tab" contenteditable="false">&nbsp;</span>';
+              else if(kn === 'br' || kn === 'cr'){ if(at(k, 'type') === 'page') despues += '<div data-saltopag=""><br></div>'; else ph += '<br>'; }
+              else if(kn === 'noBreakHyphen') ph += '‑';
+              else if(kn === 'sym'){ const ch = at(k, 'char'); if(ch) ph += span('&#x' + ch.replace(/^F0/i, '') + ';', R); }
+              else if(kn === 'drawing' || kn === 'pict' || kn === 'object'){
+                const ts = todosDe(k), dp = ts.find(x => x.localName === 'docPr');
+                if(dp && /^PorHacer3:/.test(dp.getAttribute('descr') || '')){
+                  // una figura hecha aquí: vuelve a ser una figura que se mueve
+                  const off = nom => { const q = ts.find(x => x.localName === nom); const o = q && [...q.getElementsByTagName('*')].find(x => x.localName === 'posOffset'); return o ? +o.textContent || 0 : 0; };
+                  try{ const F = JSON.parse(dp.getAttribute('descr').slice(10)), n2 = this.figs.length;
+                    this.figs.push({ ...F, ancla:n2, dx:off('positionH') / DocxSimple.K, dy:off('positionV') / DocxSimple.K }); ph += `<span data-ancla="${n2}"></span>`; }catch(e){}
+                  continue;
+                }
+                // cuadro de texto: su contenido, en un recuadro debajo
+                const tx = ts.find(x => x.localName === 'txbxContent');
+                if(tx){ let h2 = ''; for(const q of hijos(tx, 'p')) h2 += await parrafo(q, rl); for(const q of hijos(tx, 'tbl')) h2 += await tabla(q, rl);
+                  if(h2.replace(/<[^>]+>/g, '').trim()) despues += `<div style="border:1.5px solid #9a9a9a;border-radius:4px;padding:6px 10px;margin:6px 0">${h2}</div>`; }
+                const bl = ts.find(x => x.localName === 'blip') || ts.find(x => x.localName === 'imagedata');
+                const id = bl && (bl.getAttribute('r:embed') || bl.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed') || bl.getAttribute('r:id'));
+                if(id){ const src = await foto(id, rl); if(src){ const ex = ts.find(x => x.localName === 'extent'), cx = ex ? +ex.getAttribute('cx') : 0;
+                  const pc = cx ? Math.max(5, Math.min(100, Math.round(cx / 5760000 * 100))) : 100; ph += `<img src="${src}" data-w="${pc}" style="width:${pc}%" alt="">`; } }
+              }
+            }
           }
-          else if(c.localName === 'drawing' || c.localName === 'pict'){
-            const bl = c.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip')[0] || c.getElementsByTagName('v:imagedata')[0];
-            const id = bl && (bl.getAttribute('r:embed') || bl.getAttribute('r:id'));
-            const src = id ? await foto(id) : ''; if(src) ph += `<img src="${src}" data-w="100" alt="">`;
-          }
+          else if(ln === 'hyperlink') await correr(c, true);
+          else if(/^(ins|smartTag|customXml|fldSimple|moveTo|sdt|sdtContent|dir|bdo)$/.test(ln)) await correr(c, link);
+          // del, moveFrom, proofErr, bookmark…: no se ven
+        }
+      };
+      await correr(p, false);
+      // estilo del párrafo
+      const st = [];
+      if(P.jc && P.jc !== 'left') st.push('text-align:' + P.jc);
+      if(P.ml && !P.numId) st.push('margin-left:' + P.ml + 'px');
+      if(P.ti) st.push('text-indent:' + P.ti + 'px');
+      if(P.pt) st.push('padding-top:' + P.pt + 'px'); if(P.pb) st.push('padding-bottom:' + P.pb + 'px');
+      if(P.lh && Math.abs(P.lh - 1) > .04) st.push('line-height:' + P.lh); else if(P.lhpx) st.push('line-height:' + P.lhpx + 'px');
+      if(P.bg) st.push('background-color:#' + P.bg); if(P.bordes && P.bordes.length) st.push(...P.bordes);
+      // párrafo vacío: que conserve su altura con su tamaño de letra
+      if(!ph.replace(/<span data-ancla="\d+"><\/span>/g, '')) ph += Rp.sz && Rp.sz !== 24 ? `<span style="font-size:${Math.round(Rp.sz * .75 * 10) / 10}px"><br></span>` : '<br>';
+      const lista = P.numId && P.numId !== '0' ? nivelDe(P.numId, P.ilvl || 0) : null;
+      return { html:ph, st:st.join(';'), lista, numId:P.numId, ilvl:P.ilvl || 0, salto:P.salto, despues, ml:P.ml };
+    };
+    // --- tablas ---
+    const tabla = async (t, rl) => {
+      const filas = hijos(t, 'tr'), grid = hijos(hijo(t, 'tblGrid'), 'gridCol').map(g => tw(at(g, 'w')));
+      const tblPr = hijo(t, 'tblPr'), tsid = val(hijo(tblPr, 'tblStyle'));
+      const bordes = !!(hijo(tblPr, 'tblBorders') || cadena(tsid).some(s => s.tblPr && hijo(s.tblPr, 'tblBorders')));
+      const jc = val(hijo(tblPr, 'jc'));
+      // celdas unidas hacia abajo (vMerge): se cuentan para poner rowspan
+      const M = filas.map(tr => { let col = 0; return hijos(tr, 'tc').map(tc => { const pr = hijo(tc, 'tcPr'), span = +(val(hijo(pr, 'gridSpan')) || 1), vm = hijo(pr, 'vMerge');
+        const o = { tc, col, span, vm:vm ? (val(vm) === 'restart' ? 'ini' : 'sigue') : null }; col += span; return o; }); });
+      M.forEach((fila, i) => fila.forEach(c => { if(c.vm !== 'ini') return; let n = 1; for(let j = i + 1; j < M.length; j++){ const d = M[j].find(x => x.col === c.col); if(d && d.vm === 'sigue') n++; else break; } c.rs = n; }));
+      let h = `<table style="border-collapse:collapse;${grid.length ? '' : 'width:100%;'}margin:4px ${jc === 'center' ? 'auto' : '0'}">`;
+      for(const [i, fila] of M.entries()){
+        h += '<tr>';
+        for(const c of fila){ if(c.vm === 'sigue') continue;
+          const pr = hijo(c.tc, 'tcPr'), shd = hijo(pr, 'shd'), fl = shd && at(shd, 'fill'), w = hijo(pr, 'tcW');
+          const ancho = grid.length ? grid.slice(c.col, c.col + c.span).reduce((a, b) => a + b, 0) : (w && at(w, 'type') === 'dxa' ? tw(at(w, 'w')) : 0);
+          const va = val(hijo(pr, 'vAlign'));
+          const st = [`border:${bordes ? '1px solid #8a8a8a' : '1px dashed #d0d0d0'}`, 'padding:3px 6px', 'vertical-align:' + (va === 'center' ? 'middle' : va === 'bottom' ? 'bottom' : 'top')];
+          if(ancho) st.push('width:' + ancho + 'px'); if(fl && /^[0-9a-f]{6}$/i.test(fl) && fl.toUpperCase() !== 'FFFFFF') st.push('background-color:#' + fl);
+          h += `<td${c.span > 1 ? ` colspan="${c.span}"` : ''}${c.rs > 1 ? ` rowspan="${c.rs}"` : ''} style="${st.join(';')}">${await bloques(c.tc, rl, tsid)}</td>`; }
+        h += '</tr>';
+      }
+      return h + '</table>';
+    };
+    // --- una serie de párrafos y tablas (el cuerpo, una celda, la cabecera…) con sus listas ---
+    const bloques = async (cont, rl, estTabla) => {
+      let html = ''; const pila = []; const cuenta = {};
+      const cerrarListas = (hasta) => { while(pila.length > hasta){ const t = pila.pop(); html += (t.li ? '</li>' : '') + `</${t.tag}>`; } };
+      const hijosB = n => { const out = []; for(const c of n.childNodes){ if(c.localName === 'sdt') out.push(...hijosB(hijo(c, 'sdtContent') || c)); else if(/^(customXml|ins)$/.test(c.localName)) out.push(...hijosB(c)); else out.push(c); } return out; };
+      for(const n of hijosB(cont)){
+        if(n.localName === 'tbl'){ cerrarListas(0); html += await tabla(n, rl); continue; }
+        if(n.localName !== 'p') continue;
+        const q = await parrafo(n, rl);
+        if(q.salto) html += '<div data-saltopag=""><br></div>';
+        if(q.lista){
+          const L = q.ilvl, tag = q.lista.fmt === 'bullet' || q.lista.fmt === 'none' ? 'ul' : 'ol', k = q.numId + ':' + L;
+          // los niveles más profundos vuelven a empezar
+          Object.keys(cuenta).forEach(x => { const [a, b] = x.split(':'); if(a === q.numId && +b > L) delete cuenta[x]; });
+          cuenta[k] = (cuenta[k] || q.lista.start - 1) + 1;
+          while(pila.length > L + 1) { const t = pila.pop(); html += (t.li ? '</li>' : '') + `</${t.tag}>`; }
+          if(pila.length === L + 1 && (pila[L].tag !== tag || pila[L].num !== q.numId)) { const t = pila.pop(); html += (t.li ? '</li>' : '') + `</${t.tag}>`; }
+          while(pila.length < L + 1){ const nuevo = { tag, num:q.numId, li:false };
+            const tipo = tag === 'ol' ? LST[q.lista.fmt] || 'decimal' : (/[o○◦]/.test(q.lista.txt) ? 'circle' : /[§▪■]/.test(q.lista.txt) ? 'square' : 'disc');
+            html += `<${tag} style="list-style-type:${tipo}"${tag === 'ol' && cuenta[k] > 1 ? ` start="${cuenta[k]}"` : ''}>`; pila.push(nuevo); }
+          const top = pila[L]; if(top.li) html += '</li>';
+          const ext = q.ml && q.ml - 54 * (L + 1) > 4 ? `margin-left:${Math.round(q.ml - 54 * (L + 1))}px` : '', stl = [q.st, ext].filter(Boolean).join(';');   // sangría de más (p. ej. «Lista con viñetas 2»)
+          html += `<li${stl ? ` style="${stl}"` : ''}>${q.html}`; top.li = true;
+          if(q.despues){ html += q.despues; }
+          continue;
+        }
+        cerrarListas(0);
+        html += `<div${q.st ? ` style="${q.st}"` : ''}>${q.html}</div>` + q.despues;
+      }
+      cerrarListas(0);
+      return html;
+    };
+    const cuerpo = hijo(doc.documentElement, 'body') || doc.documentElement;
+    const html = await bloques(cuerpo, docRels);
+    // hoja horizontal, cabecera y pie
+    try{
+      const sp = [...cuerpo.childNodes].filter(c => c.localName === 'sectPr').pop() || [...doc.getElementsByTagNameNS(W, 'sectPr')].pop();
+      if(sp){
+        const pg = hijo(sp, 'pgSz'); if(pg && (at(pg, 'orient') === 'landscape' || +at(pg, 'w') > +at(pg, 'h'))) this.extra.orient = 'h';
+        const parte = async tipo => { const ref = hijos(sp, tipo + 'Reference').find(r => (at(r, 'type') || 'default') === 'default'); if(!ref) return null;
+          const rid = ref.getAttribute('r:id') || ref.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'), t = docRels[rid] && docRels[rid].t; if(!t) return null;
+          const nom = 'word/' + t.replace(/^\/?word\//, ''), x = await leerXml(nom); if(!x) return null;
+          const pag = [...x.getElementsByTagName('*')].some(e => (e.localName === 'instrText' && /\bPAGE\b/.test(e.textContent)) || (e.localName === 'fldSimple' && /\bPAGE\b/.test(at(e, 'instr') || '')));
+          const pj = [...x.getElementsByTagNameNS(W, 'jc')][0];
+          // sin el número de página (lo pone la app)
+          [...x.getElementsByTagNameNS(W, 'fldSimple')].forEach(e => /\bPAGE\b/.test(at(e, 'instr') || '') && e.parentNode.removeChild(e));
+          let h = await bloques(x.documentElement, await rels(nom));
+          if(pag) h = h.replace(/(>)\s*\d{1,3}\s*(<)/, '$1$2');
+          const txt = h.replace(/<br>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+          return { html:txt || /<img/.test(h) ? h : '', pag, jc:pj ? val(pj) : null }; };
+        const cab = await parte('header'), pie = await parte('footer');
+        if((cab && (cab.html || cab.pag)) || (pie && (pie.html || pie.pag))){
+          const al = (cab && cab.html ? cab.jc : pie && pie.jc) || 'center';
+          const pos = pie && pie.pag ? 'abajo' : cab && cab.pag ? 'arriba' : null, pj = (pie && pie.pag ? pie.jc : cab && cab.jc) || 'center';
+          this.extra.hf = { on:true, cab:cab ? cab.html : '', pie:pie ? pie.html : '', num:pos ? pos + '-' + (pj === 'right' || pj === 'end' ? 'der' : pj === 'left' || pj === 'start' ? 'izq' : 'centro') : 'no',
+            primera:!hijo(sp, 'titlePg'), alin:al === 'right' || al === 'end' ? 'der' : al === 'left' || al === 'start' ? 'izq' : 'centro' };
         }
       }
-      if(/^(Heading1|Ttulo1|Titulo1|Title|Ttulo)$/i.test(estilo)) ph = `<b><span style="font-size:32px">${ph}</span></b>`;
-      else if(/^Heading[23]|^Ttulo[23]|^Titulo[23]/i.test(estilo)) ph = `<b><span style="font-size:24px">${ph}</span></b>`;
-      if(numPr || /^(ListBullet|ListNumber|ListParagraph|Prrafodelista|Listaconvietas|Listanumerada)/i.test(estilo)){ if(!lista){ html += '<ul>'; lista = true; } html += `<li>${ph || '<br>'}</li>`; continue; }
-      if(lista){ html += '</ul>'; lista = null; }
-      const soloAncla = !ph.replace(/<span data-ancla="\d+"><\/span>/g, '');
-      html += `<div${jc === 'center' ? ' style="text-align:center"' : jc === 'right' || jc === 'end' ? ' style="text-align:right"' : ''}>${ph}${soloAncla ? '<br>' : ''}</div>`;
-    }
-    if(lista) html += '</ul>';
+    }catch(e){ console.warn(e); }
     return html;
   },
   // PDF: se saca el texto, página por página (las imágenes y el diseño del PDF no se pueden cambiar)

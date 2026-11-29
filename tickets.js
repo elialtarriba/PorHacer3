@@ -240,7 +240,7 @@ const Tickets = {
   grupos(res){
     const g = {}; res.forEach(t => { if(t.importe == null) return; const c = this.categoria(t); (g[c.k] = g[c.k] || { k:c.k, n:c.n, tot:0, n2:0, items:[] }); g[c.k].tot += t.importe; g[c.k].n2++; g[c.k].items.push(t); });
     let l = Object.values(g).sort((a, b) => b.tot - a.tot);
-    if(l.length > 10){ const resto = l.slice(9); l = l.slice(0, 9); l.push({ k:'__otros', n:'Otros (' + resto.length + ')', tot:resto.reduce((s, x) => s + x.tot, 0), n2:resto.reduce((s, x) => s + x.n2, 0), otros:resto.map(x => x.n) }); }
+    if(l.length > 10){ const resto = l.slice(9); l = l.slice(0, 9); l.push({ k:'__otros', n:'Otros (' + resto.length + ')', tot:resto.reduce((s, x) => s + x.tot, 0), n2:resto.reduce((s, x) => s + x.n2, 0), otros:resto.map(x => x.n), items:resto.flatMap(x => x.items) }); }
     l.forEach((x, i) => x.c = this.COL_GR[i % this.COL_GR.length]);
     return l;
   },
@@ -291,7 +291,7 @@ const Tickets = {
     const td = `padding:7px 8px;border-bottom:1px solid ${th.soft}`;
     // tabla de cada cosa por mes (si son pocos meses)
     const tablaMeses = varios && meses.length <= 6 ? `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:10px"><tr style="font-weight:900;opacity:.75"><td style="${td}"></td>${meses.map(m => `<td style="${td};text-align:right">${m.et}</td>`).join('')}<td style="${td};text-align:right">Total</td></tr>
-        ${l.map(g => `<tr><td style="${td};font-weight:800"><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${g.c};margin-right:6px"></span>${esc(g.n)}</td>${meses.map(m => `<td style="${td};text-align:right">${m.por[g.n] ? dinero(m.por[g.n]) : '—'}</td>`).join('')}<td style="${td};text-align:right;font-weight:900">${dinero(g.tot)}</td></tr>`).join('')}
+        ${l.map(g => `<tr data-toca="${esc(g.k)}"><td style="${td};font-weight:800"><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${g.c};margin-right:6px"></span>${esc(g.n)}</td>${meses.map(m => `<td style="${td};text-align:right">${m.por[g.n] ? dinero(m.por[g.n]) : '—'}</td>`).join('')}<td style="${td};text-align:right;font-weight:900">${dinero(g.tot)}</td></tr>`).join('')}
         <tr style="font-weight:900"><td style="padding:8px">Total</td>${meses.map(m => `<td style="padding:8px;text-align:right">${m.tot ? dinero(m.tot) : '—'}</td>`).join('')}<td style="padding:8px;text-align:right;color:${th.acc}">${dinero(tot)}</td></tr></table>` : '';
     const html = `<div style="color:${th.ink}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:20px;padding-bottom:16px;border-bottom:4px solid ${th.acc}">
@@ -301,7 +301,7 @@ const Tickets = {
       <div style="display:flex;gap:10px;margin:18px 0 4px">${tarjeta('TOTAL', dinero(tot), th.acc, '#fff')}${tarjeta('TICKETS', res.length, '#fff')}${tarjeta('MEDIA POR TICKET', dinero(tot / conImp.length), '#fff')}${varios ? tarjeta('MEDIA AL MES', dinero(media), '#fff') : ''}</div>
       <div style="margin-top:16px;padding:18px;border-radius:16px;background:#fff;display:flex;gap:22px;align-items:center">
         <img src="${redondo}" style="width:300px;height:300px;flex:none">
-        <table style="flex:1;border-collapse:collapse;font-size:14px">${l.map(g => `<tr><td style="padding:6px 4px;width:18px"><span style="display:block;width:15px;height:15px;border-radius:4px;background:${g.c}"></span></td>
+        <table style="flex:1;border-collapse:collapse;font-size:14px">${l.map(g => `<tr data-toca="${esc(g.k)}"><td style="padding:6px 4px;width:18px"><span style="display:block;width:15px;height:15px;border-radius:4px;background:${g.c}"></span></td>
           <td style="padding:6px 4px;font-weight:800">${esc(g.n)}<div style="font-size:11px;font-weight:600;opacity:.6">${g.n2} ${g.n2 === 1 ? 'ticket' : 'tickets'}${g.otros ? ' · ' + esc(g.otros.slice(0, 6).join(', ')) + (g.otros.length > 6 ? '…' : '') : ''}</div></td>
           <td style="padding:6px 4px;text-align:right;font-weight:900;white-space:nowrap">${dinero(g.tot)}</td><td style="padding:6px 4px;text-align:right;font-weight:800;opacity:.65;width:48px">${Math.round(g.tot / tot * 100)}%</td></tr>`).join('')}</table></div>
       ${varios ? `<div style="margin-top:16px;padding:16px 18px;border-radius:16px;background:#fff">
@@ -310,14 +310,42 @@ const Tickets = {
       <div style="margin-top:16px;padding:14px 16px;border-radius:16px;background:#fff">
         <div style="font-size:18px;font-weight:900;margin-bottom:4px">Todos los tickets</div>
         <table style="width:100%;border-collapse:collapse;font-size:13px">${res.map(t => { const c = l.find(x => x.k === this.categoria(t).k) || l.find(x => x.otros);
-          return `<tr><td style="${td};white-space:nowrap;opacity:.7;font-weight:700;width:110px">${deIso(t.fecha).toLocaleDateString('es-ES', { day:'numeric', month:'short', year:'2-digit' })}</td>
+          return `<tr ${t.importe != null && c ? `data-toca="${esc(c.k)}"` : ''}><td style="${td};white-space:nowrap;opacity:.7;font-weight:700;width:110px">${deIso(t.fecha).toLocaleDateString('es-ES', { day:'numeric', month:'short', year:'2-digit' })}</td>
           <td style="${td};font-weight:700"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${t.importe != null && c ? c.c : '#ccc'};margin-right:7px"></span>${esc(t.titulo || 'Ticket')}</td>
           <td style="${td};text-align:right;font-weight:900;white-space:nowrap;color:${th.acc}">${t.importe != null ? dinero(t.importe) : '—'}</td></tr>`; }).join('')}
           <tr><td colspan="2" style="padding:10px 8px;text-align:right;font-weight:900">Total</td><td style="padding:10px 8px;text-align:right;font-weight:900;font-size:16px;color:${th.acc}">${dinero(tot)}</td></tr></table>
         ${conImp.length < res.length ? `<div style="font-size:12px;opacity:.6;margin-top:6px">${res.length - conImp.length} ticket(s) sin importe no cuentan en el gráfico.</div>` : ''}</div>
       <div style="margin-top:14px;font-size:11px;opacity:.5;text-align:center">PorHacer3 · ${new Date().toLocaleDateString('es-ES', { day:'numeric', month:'long', year:'numeric' })}</div></div>`;
     cerrarPopMio();
-    await pdfDeHtml(html, 'resumen-gastos-' + (S.modo === 'nombre' ? S.q.trim() : S.desde + '-a-' + S.hasta), th.bg);
+    await pdfDeHtml(html, 'resumen-gastos-' + (S.modo === 'nombre' ? S.q.trim() : S.desde + '-a-' + S.hasta), th.bg,
+      { alTocar:k => { const g = l.find(x => x.k === k); if(g) this.popGrupo(g); }, pista:'👆 Toca un nombre para ver sus tickets · 🤏 dos dedos para ampliar' });
+  },
+  // V20 · al tocar «Mercadona» (u otro) en el resumen: todos sus tickets, con su foto al lado
+  popGrupo(g){
+    const ts = [...(g.items || [])].sort((a, b) => a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : (b.creado || 0) - (a.creado || 0));
+    const tot = ts.reduce((s, t) => s + (t.importe || 0), 0);
+    const fila = t => { const mi = t.mini || t.miniProd || '';
+      return `<button class="tkg-fila" data-tk="${t.id}"><span class="tkg-ph" style="${mi ? `background-image:url('${mi}')` : ''}">${mi ? '' : icono('tickets')}</span>
+        <span class="tkg-tx"><b>${esc(t.titulo || 'Ticket')}</b><small>${deIso(t.fecha).toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short', year:'numeric' })}</small></span>
+        <span class="tkg-imp">${t.importe != null ? dinero(t.importe) : '—'}</span></button>`; };
+    const p = popMio(`<h3 class="mp-h"><span class="tkg-punto" style="background:${g.c}"></span>${esc(g.n)}</h3>
+      <div class="tkg-res"><div><small>TOTAL</small><b>${dinero(tot)}</b></div><div><small>TICKETS</small><b>${ts.length}</b></div><div><small>MEDIA</small><b>${dinero(ts.length ? tot / ts.length : 0)}</b></div></div>
+      <div class="tkg-lista" id="tkgLista">${ts.map(fila).join('')}</div>
+      <p class="tkg-pista">👆 Toca un ticket para ver su foto</p>
+      <div class="mp-fila"><button class="mp-b mp-pri" data-x>Cerrar</button></div>`, 'tk-pop tkg-pop');
+    p.parentNode.classList.add('tkg-velo');   // por encima de la vista previa del resumen
+    p.onclick = e => { const b = e.target.closest('button'); if(!b) return;
+      if('x' in b.dataset){ cerrarPopMio(); return; }
+      if(b.dataset.tk){ const t = Mio.uno('tickets', b.dataset.tk) || ts.find(z => z.id === b.dataset.tk); if(!t) return;
+        // «su foto al lado»: se abre debajo del ticket (y tocándola se ve en grande)
+        const ya = b.nextElementSibling && b.nextElementSibling.classList.contains('tkg-fotos'); $$('.tkg-fotos', p).forEach(z => z.remove()); $$('.tkg-fila.on', p).forEach(z => z.classList.remove('on'));
+        if(ya) return;
+        const f = t.foto && Mio.foto(t.foto), fp = t.fotoProd && Mio.foto(t.fotoProd);
+        b.classList.add('on');
+        b.insertAdjacentHTML('afterend', `<div class="tkg-fotos">${f || fp ? `${f ? `<img src="${f}" alt="Ticket" data-g>` : ''}${fp ? `<img src="${fp}" alt="Lo que es" data-g>` : ''}` : `<span>${t.foto ? 'La foto aún se está bajando de la nube…' : 'Este ticket no tiene foto'}</span>`}</div>`);
+        b.nextElementSibling.scrollIntoView({ block:'nearest', behavior:'smooth' }); return; }
+    };
+    p.addEventListener('click', e => { const im = e.target.closest('img[data-g]'); if(!im) return; verFotoGrande(im.src, 'Ticket ' + g.n); const vs = $$('.mio-foto-velo'); if(vs.length) vs[vs.length - 1].style.zIndex = 990; });
   },
   async pdf(){
     const res = this.resultados(); if(!res.length) return;

@@ -311,9 +311,9 @@ const Gastos = {
   sumas(x){ const l = this.importes(x); return { n:l.length, todo:l.reduce((a, i) => a + i.imp, 0), pend:l.filter(i => !i.ok).reduce((a, i) => a + i.imp, 0) }; },
   casilla(k, imp, ok, ed){ return `<span class="gx-imp">${dinero(imp)}</span><button class="gx-tick ${ok ? 'on' : ''}" ${ed ? 'data-etick' : `data-tachar="${k}"`} aria-label="${ok ? 'Quitar la marca' : 'Marcar (tachar)'}">${ok ? '✓' : ''}</button>`; },
   filaEd(l){
-    return `<div class="gx-lrow ${l.ok ? 'tach' : ''}"><textarea class="gx-lt" rows="1" placeholder="Otra línea…" enterkeyhint="next">${esc(l.t || '')}</textarea>
+    return `<div class="gx-lrow ${l.ok ? 'tach' : ''}"><span class="gx-lmov"><button data-lsub aria-label="Subir la línea">▲</button><button data-lbaj aria-label="Bajar la línea">▼</button></span><textarea class="gx-lt" rows="1" placeholder="Otra línea…" enterkeyhint="next">${esc(l.t || '')}</textarea>
       <label class="gx-impw"><input class="gx-limp" inputmode="decimal" enterkeyhint="next" placeholder="0,00" value="${l.imp != null ? l.imp.toFixed(2).replace('.', ',') : ''}" autocomplete="off"><span>€</span></label>
-      <button class="gx-tick ${l.ok ? 'on' : ''}" data-etick aria-label="Marcar (tachar)" ${l.imp == null ? 'hidden' : ''}>${l.ok ? '✓' : ''}</button></div>`;
+      <button class="gx-tick ${l.ok ? 'on' : ''}" data-etick aria-label="Marcar (tachar)" ${l.imp == null ? 'hidden' : ''}>${l.ok ? '✓' : ''}</button><button class="gx-lx" data-lborr aria-label="Borrar la línea">✕</button></div>`;
   },
   fila(x){
     const tit = this.titulo(x), ls = this.lineasDe(x), c = this.color(x.color), fotos = (x.fotos || []).map(f => ({ f, s:this.fotoSrc(f) })).filter(o => o.s);
@@ -520,6 +520,40 @@ const Gastos = {
       if(b.dataset.i){ const t2 = this.foco(); if(t2 && sel) t2.setSelectionRange(sel[0], sel[1]); this.insertar(b.dataset.i); const t3 = this.foco(); if(t3){ sel[0] = sel[1] = t3.selectionStart; t3.blur(); } toast(b.dataset.i + ' puesto', null, null, 900); }
       else { cerrarHojaMio(); const t4 = this.foco(); if(t4) t4.focus(); } };
   },
+  /* ---------- V20 · Líneas de la nota: subir, bajar y borrar (con Deshacer) ---------- */
+  lineaVacia(fila){ return !$('.gx-lt', fila).value.trim() && !$('.gx-limp', fila).value.trim(); },
+  // si todas las líneas son una lista con números, se vuelven a numerar 1. 2. 3.
+  renumerar(textos){ const ll = textos.filter(t => t.trim()); if(!ll.length || !ll.every(t => this.RE_NUM.test(t))) return textos; let n = 0; return textos.map(t => t.trim() ? (++n) + '. ' + t.replace(this.RE_NUM, '') : t); },
+  renumerarEd(){ const ts = $$('#gxLineas .gx-lt'), nv = this.renumerar(ts.map(t => t.value)); ts.forEach((t, i) => { if(t.value !== nv[i]){ t.value = nv[i]; this.auto(t); } }); },
+  moverLinea(b, dir){
+    const fila = b.closest('.gx-lrow'); if(!fila || this.lineaVacia(fila)) return;
+    const otra = dir < 0 ? fila.previousElementSibling : fila.nextElementSibling;
+    if(!otra || this.lineaVacia(otra)){ toast(dir < 0 ? 'Ya es la primera' : 'Ya es la última', null, null, 900); return; }
+    if(dir < 0) otra.before(fila); else otra.after(fila);
+    this.renumerarEd();
+    fila.classList.remove('gx-lbrilla'); void fila.offsetWidth; fila.classList.add('gx-lbrilla');
+    fila.scrollIntoView({ block:'nearest', behavior:'smooth' });
+  },
+  textoDe(tit, lineas){ return [tit, ...lineas.map(l => l.t + (l.imp != null ? ' ' + l.imp.toFixed(2).replace('.', ',') + ' €' : ''))].join('\n').replace(/\s+$/, ''); },
+  async borrarLinea(b, id){
+    const fila = b.closest('.gx-lrow'), x = this.uno(id); if(!fila || !x) return;
+    if(this.lineaVacia(fila)) return;
+    const filas = $$('#gxLineas .gx-lrow'), idx = filas.slice(0, filas.indexOf(fila)).filter(f => !this.lineaVacia(f)).length;
+    const dato = { t:$('.gx-lt', fila).value.replace(/\s+$/, ''), imp:this.numero($('.gx-limp', fila).value), ok:$('.gx-tick', fila).classList.contains('on') }; dato.ok = dato.imp != null && dato.ok;
+    fila.style.transition = 'opacity .18s'; fila.style.opacity = '0';
+    await new Promise(r => setTimeout(r, 180));
+    fila.remove(); if(!$$('#gxLineas .gx-lrow').length) $('#gxLineas').insertAdjacentHTML('beforeend', this.filaEd({ t:'', imp:null, ok:false }));
+    this.renumerarEd();
+    this.aplicar(x, this.leerCampos(x)); await this.poner(x);
+    toast('🗑 Línea borrada: «' + (dato.t.replace(this.RE_NUM, '').replace(this.RE_PTO, '') || dinero(dato.imp)) + '»', 'Deshacer', async () => {
+      const y = this.uno(id); if(!y) return;
+      if(this.editando === id) this.aplicar(y, this.leerCampos(y));
+      const ls = this.lineasDe(y).map(l => ({ ...l })); ls.splice(Math.min(idx, ls.length), 0, dato);
+      const tx = this.renumerar(ls.map(l => l.t)); ls.forEach((l, i) => l.t = tx[i]);
+      y.lineas = ls; y.texto = this.textoDe(this.titulo(y), ls);
+      await this.poner(y); this.pintar(); toast('↩️ La línea vuelve a estar', null, null, 1200);
+    }, 5000);
+  },
   // Lista en las líneas de debajo: 1.ª vez números (1. 2. 3.), 2.ª vez puntos (•), 3.ª vez nada
   RE_NUM: /^(\d+)\.\s/, RE_PTO: /^•\s/,
   lista(){
@@ -578,6 +612,9 @@ const Gastos = {
       else if(d.ins) this.insertar(d.ins);
       else if('iconos' in d) this.iconos();
       else if('lista' in d) this.lista();
+      else if('lsub' in d) this.moverLinea(b, -1);
+      else if('lbaj' in d) this.moverLinea(b, 1);
+      else if('lborr' in d) this.borrarLinea(b, id);
       else if(d.tab){ if(this._noClick) return; await this.guardarEdicion(); if(d.tab === this.tabActiva()) this.opcionesTab(d.tab); else { lsSet('ph3-gx-tab', d.tab); this.pintar(); } }
       else if('tabnueva' in d) this.nuevaTab();
       else if('tabcolores' in d) this.coloresTabs();
@@ -593,8 +630,8 @@ const Gastos = {
     c.addEventListener('keydown', e => this.teclas(e));
     c.addEventListener('contextmenu', e => { if(e.target.closest('.gx-band')) e.preventDefault(); });
     // los botones de debajo de la nota no quitan el cursor del texto (así el teclado no se esconde)
-    c.addEventListener('pointerdown', e => { const b = e.target.closest('.gx-herr button'); if(b && !b.matches('[data-listo],[data-foto]')) e.preventDefault(); });
-    c.addEventListener('mousedown', e => { if(e.target.closest('.gx-herr button')) e.preventDefault(); });
+    c.addEventListener('pointerdown', e => { const b = e.target.closest('.gx-herr button, .gx-lrow .gx-lmov button, .gx-lrow .gx-lx'); if(b && !b.matches('[data-listo],[data-foto]')) e.preventDefault(); });
+    c.addEventListener('mousedown', e => { if(e.target.closest('.gx-herr button, .gx-lrow .gx-lmov button, .gx-lrow .gx-lx')) e.preventDefault(); });
     deslizarBorrar(c, id => this.borrar(id), { alDerecha: id => this.moverCopiar(id) });
     const q = $('#gxQ', v); q.oninput = () => { this.q = q.value; this.pintar(); };
     const t = $('#gxTit', v); t.onchange = () => this.renombrar(); t.onkeydown = e => { if(e.key === 'Enter') t.blur(); };
