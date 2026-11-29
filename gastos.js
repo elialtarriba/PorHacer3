@@ -96,7 +96,56 @@ const Gastos = {
     if(!clave) return false;
     this.clave = clave; this._sal = h.sal; await this.sync(); this.pintarBoton(); return true;
   },
-  pideSiempre(){ return lsGet('ph3-gx-pedir') !== 'sesion'; },
+  pideSiempre(){ return true; },   // V20.12: SIEMPRE se pide la contraseña al abrir (decisión de Elisabeth)
+  /* ---------- V20.12 · La puerta: a Gastos no se entra NUNCA sin contraseña ---------- */
+  async buscarCifrado(){
+    const H = this.HDR, cur = Mio.donde('gastos');
+    const tiene = async pre => { try{ return (await Mio.leerRango(pre + '|gastos|')).some(x => x.id === H); }catch(e){ return false; } };
+    const enNube = async () => { try{ return Mio.uid ? (await Mio.ref('gastos').doc(H).get()).exists : false; }catch(e){ return false; } };
+    if(cur !== 'aparato'){ if(await tiene('aparato')) return 'aparato'; if(await enNube()) return 'espera'; }
+    else if(Mio.uid && (await tiene(Mio.uid) || await enNube())) return 'nube';
+    return null;
+  },
+  async esperarCifrado(ms){ const fin = Date.now() + ms; while(Date.now() < fin){ if(this.cifrado()) return true; await new Promise(r => setTimeout(r, 300)); } return this.cifrado(); },
+  async irAlSitio(d){
+    if(d === 'aparato'){ lsSet('ph3-donde-gastos', 'aparato'); lsSet('ph3-nube-elegida-gastos', null); await Mio.vigilar(true); }
+    else if(d === 'nube'){ if(Mio.todos('gastos').length){ try{ await Seguro.instantanea('tickets', 'antes'); }catch(e){} } await Mio.usarNube('gastos'); }
+    return this.esperarCifrado(10000);
+  },
+  async ponerContrasena(texto){
+    const nom = lsGet('ph3-gx-nombre') || 'Gastos';
+    const pass = await popup({ tit:'🔒 ' + nom + ': pon una contraseña', html:`<div class="md-form"><p class="aj-ayuda" style="margin:0 0 6px">${texto}</p>
+        <label>Contraseña nueva</label>${this.campoPass('gxN1', '')}<label>Repítela</label>${this.campoPass('gxN2', '')}<div class="nube-error" id="gxNErr"></div></div>`,
+      botones:[{ txt:'Cancelar', val:null }],
+      alAbrir:(c, fin) => { MisDatos.enlazarOjos(c);
+        const b = document.createElement('button'); b.className = 'btn-pri btn-ancho'; b.textContent = '🔒 Guardar y abrir'; b.style.marginTop = '10px'; $('#gxNErr', c).after(b);
+        b.onclick = () => { const a = $('#gxN1', c).value, z = $('#gxN2', c).value;
+          if(a.length < 4){ $('#gxNErr', c).textContent = 'Mínimo 4 letras o números.'; return; } if(a !== z){ $('#gxNErr', c).textContent = 'Las dos no son iguales.'; return; } fin(a); };
+        setTimeout(() => $('#gxN1', c).focus(), 200); } });
+    if(!pass) return false;
+    await this.activarCifrado(pass); this.pintarBoton(); return true;
+  },
+  async puerta(){
+    if(this.cifrado()) return this.cerrado() ? await this.desbloquear() : true;
+    if(!window.crypto || !crypto.subtle){ popAviso('Gastos', 'Este navegador no permite cifrar. Abre la app desde su dirección https.'); return false; }
+    const nom = lsGet('ph3-gx-nombre') || 'Gastos';
+    toast('🔎 Buscando ' + nom + '…', null, null, 4000);
+    const d = await this.buscarCifrado();
+    if(d){
+      const ok = await popConfirmar('🔒 ' + nom, 'He encontrado tus ' + nom + ' con contraseña ' + (d === 'aparato' ? 'guardados en este aparato' : 'en la nube') + '. Los abro de ahí (no se borra nada).', 'Buscar y abrir');
+      if(!ok) return false;
+      if(!await this.irAlSitio(d)){ popAviso(nom, 'Aún no han llegado. Espera un momento (mira que haya internet) y vuelve a abrir ' + esc(nom) + '.'); return false; }
+      return await this.desbloquear();
+    }
+    const hay = Mio.todos('gastos').some(x => x.tipo === 'gasto');
+    if(hay) return await this.ponerContrasena('Para abrir ' + esc(nom) + ' hace falta contraseña, siempre. Pon una: todas las notas y fotos se guardarán <b>cifradas</b>.');
+    const v = await popup({ tit:'🔒 ' + nom, html:`<p>No encuentro tus ${esc(nom)} en este aparato ni en la nube.</p>
+        <p style="margin-top:8px">Si tenías notas, <b>recupéralas de una copia</b>: Copias de seguridad › 🕒 Ver y recuperar › «Tickets (y Gastos)» de otro día › Juntar.</p>`,
+      botones:[{ txt:'Cancelar', val:null }, { txt:'🛟 Ir a las copias', val:'copias' }, { txt:'🔒 Empezar de cero', cls:'btn-pri', val:'nuevo' }] });
+    if(v === 'copias'){ Ajustes.abrir('copias'); return false; }
+    if(v === 'nuevo') return await this.ponerContrasena('Para usar ' + esc(nom) + ' hace falta contraseña, siempre.');
+    return false;
+  },
   async activarCifrado(pass){
     const datos = Mio.todos('gastos').filter(x => x.tipo === 'gasto' || x.tipo === 'gastos-meta').map(x => ({ ...x }));
     const sal = crypto.getRandomValues(new Uint8Array(16)), clave = await Bloc.derivar(pass, sal);
@@ -135,7 +184,7 @@ const Gastos = {
 
   /* ---------- Pantalla ---------- */
   async abrir(){
-    if(this.cerrado() && !await this.desbloquear()) return;
+    if(!await this.puerta()) return;
     let v = $('#gx');
     if(!v){
       v = document.createElement('div'); v.id = 'gx'; v.className = 'gx';

@@ -788,10 +788,8 @@ const GxCifra = {
     const on = Gastos.cifrado(), nom = esc(Gastos.nombre()), siempre = Gastos.pideSiempre();
     box.innerHTML = on
       ? `<p class="gxc-est on">🔒 <b>Cifrado activado.</b> Las notas y las fotos de ${nom} están cifradas en este aparato y en la nube. Para abrir la lista hay que escribir la contraseña.</p>
-         <p class="aj-ayuda" style="margin:10px 0 4px">Pedir la contraseña:</p>
-         <div class="seg" id="gxcPedir"><button data-v="siempre" class="${siempre ? 'on' : ''}">Cada vez que abro la lista</button><button data-v="sesion" class="${siempre ? '' : 'on'}">Una vez, mientras la app esté abierta</button></div>
+         <p class="aj-ayuda" style="margin:10px 0 4px">🔒 La contraseña se pide <b>siempre</b>, cada vez que abres la lista.</p>
          <button class="btn-sec btn-ancho" id="gxcCambiar" style="margin-top:12px">🔑 Cambiar la contraseña</button>
-         <button class="btn-sec btn-ancho" id="gxcQuitar" style="margin-top:8px">🔓 Quitar el cifrado</button>
          <button class="nube-link suave" id="gxcOlvido">He olvidado la contraseña</button>
          <p class="aj-ayuda" style="margin-top:8px">💾 La <b>copia cifrada</b> de ${nom} está en ${Ajustes.enlace('copias', '📦 Copias de seguridad')}</p>`
       : `<p class="gxc-est">🔓 <b>Sin cifrar.</b> Cualquiera que coja tu móvil desbloqueado puede abrir ${nom}.</p>
@@ -802,7 +800,7 @@ const GxCifra = {
     if(!on){ $('#gxcActivar', box).onclick = async () => { if(await this.activar()) re(); }; return; }
     $$('#gxcPedir button', box).forEach(b => b.onclick = () => { lsSet('ph3-gx-pedir', b.dataset.v === 'sesion' ? 'sesion' : null); $$('#gxcPedir button', box).forEach(x => x.classList.toggle('on', x === b)); toast(b.dataset.v === 'sesion' ? '🔓 Se pedirá una vez, hasta que cierres la app' : '🔒 Se pedirá cada vez que abras la lista'); });
     $('#gxcCambiar', box).onclick = async () => { if(await this.cambiar()) re(); };
-    $('#gxcQuitar', box).onclick = async () => { if(await this.quitar()) re(); };
+    const bq = $('#gxcQuitar', box); if(bq) bq.onclick = async () => { if(await this.quitar()) re(); };
     $('#gxcOlvido', box).onclick = async () => { if(await this.olvido()) re(); };
   },
   // ventana con casillas de contraseña (con 👁); comprobar(valores) → '' o el error (puede ser async)
