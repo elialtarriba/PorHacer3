@@ -1,5 +1,5 @@
 rules_version = '2';
-// PorHacer3 V19 · varios tableros, invitaciones, miembros y listas fáciles
+// PorHacer3 V20.4 (antes V19) · varios tableros, invitaciones, miembros y listas fáciles
 // V19: solo las colecciones de la app, identificadores y colores comprobados,
 //      la configuración del tablero (columnas y colores) solo la cambia el dueño.
 service cloud.firestore {
@@ -49,17 +49,23 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // V20.4 · «Quién usa la app»: cada cuenta escribe SOLO su ficha; solo la administradora puede leerlas
+    match /usoApp/{uid} {
+      allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.size() <= 12;
+      allow read: if conEmail() && miEmail() in ['elialtarriba@gmail.com', 'lisaltarriba@gmail.com'];
+    }
+
     match /tableros/{t} {
       allow get, list: if conEmail() && (resource.data.dueno == request.auth.uid || miEmail() in resource.data.miembros);
       allow create: if conEmail() && request.resource.data.dueno == request.auth.uid
         && request.resource.data.get('nombre', '') is string && request.resource.data.get('nombre', '').size() <= 200
-        && request.resource.data.miembros is list && request.resource.data.miembros.size() <= 100;
+        && request.resource.data.get('miembros', []) is list && request.resource.data.get('miembros', []).size() <= 100;
       allow delete: if conEmail() && resource.data.dueno == request.auth.uid;
       allow update: if conEmail() && (
         // el dueño cambia lo que quiera (menos quién es el dueño)
         (resource.data.dueno == request.auth.uid && request.resource.data.dueno == resource.data.dueno
           && request.resource.data.get('nombre', '') is string && request.resource.data.get('nombre', '').size() <= 200
-          && request.resource.data.miembros is list && request.resource.data.miembros.size() <= 100)
+          && request.resource.data.get('miembros', []) is list && request.resource.data.get('miembros', []).size() <= 100)
         // un invitado solo puede aceptar, rechazar o salir (solo él mismo)
         || (miEmail() in resource.data.miembros
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceptados', 'miembros'])

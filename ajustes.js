@@ -11,6 +11,7 @@ const Ajustes = {
     { k:'tema',    ico:'paleta',     t:'Tema y colores',       s:'Los colores de toda la app' },
     { k:'cuenta',  ico:'ajustes',    t:'Cuenta y nube',        s:'Tu cuenta, tus tableros y dónde se guarda cada cosa' },
     { k:'donde',   ico:'guardar',    t:'Guardar: nube o aparato', s:'Dónde se guarda cada apartado' },
+    { k:'aparatos', ico:'portada',   t:'Mis aparatos',         s:'Dónde está abierta tu cuenta · cerrar la sesión · quién usa la app', solo:'admin' },
     { k:'copias',  ico:'copia',      t:'Copias de seguridad',  s:'Copias automáticas · recuperar · quitar repetidos' },
     { grupo:'Cada apartado' },
     { k:'porhacer', ico:'tablero',    t:'Tareas',   s:'Colores, columnas, personas, al acabar, fotos y emails' },
@@ -40,7 +41,8 @@ const Ajustes = {
   tab(t){ const [p, ac] = this.ANTES[t] || [t]; this.ir(p, ac); },
   refrescar(){ if($('#ajustes').classList.contains('abierto') && this.pagina) this.ir(this.pagina, null, true); },
   pintarMenu(){
-    $('#ajMenu').innerHTML = this.PAGS.map(p => p.grupo ? `<div class="aj-grupo">${p.grupo}</div>` :
+    // V20.4: «Mis aparatos» solo sale a la administradora
+    $('#ajMenu').innerHTML = this.PAGS.filter(p => !p.solo || this.puede(p)).map(p => p.grupo ? `<div class="aj-grupo">${p.grupo}</div>` :
       `<button class="aj-m ${p.k === this.pagina ? 'on' : ''}" data-p="${p.k}"><span class="aj-m-ico">${icono(p.ico)}</span><span class="aj-m-tx"><b>${p.t}</b><small>${p.s}</small></span><em>›</em></button>`).join('')
       + `<div class="pie-copy">PorHacer3 ${VERSION} · © Elisabeth Altarriba</div>`;
     $$('#ajMenu [data-p]').forEach(b => b.onclick = () => this.ir(b.dataset.p));
@@ -50,12 +52,13 @@ const Ajustes = {
     this.pagina = null; $('#ajustes').classList.remove('en-pagina'); $('#ajTit').textContent = 'Configuración'; $('#ajGuardar').hidden = false;
     $$('#ajMenu .aj-m').forEach(b => b.classList.remove('on')); $('#ajMenu').scrollTop = 0;
   },
+  puede(P){ return !P.solo || (typeof Aparatos !== 'undefined' && Aparatos.esAdmin()); },
   ir(p, ac, quieto){
-    const P = this.PAGS.find(x => x.k === p); if(!P) return;
+    const P = this.PAGS.find(x => x.k === p); if(!P || !this.puede(P)) return;
     const sc = $('#ajPagina').scrollTop;
     this.pagina = p; $('#ajustes').classList.add('en-pagina'); $('#ajTit').textContent = P.t;
     // en las páginas donde solo se exporta, se importa o se hace algo al momento, no hay nada que «Guardar»
-    $('#ajGuardar').hidden = ['copias', 'bloc', 'cuenta', 'donde'].includes(p);
+    $('#ajGuardar').hidden = ['copias', 'bloc', 'cuenta', 'donde', 'aparatos'].includes(p);
     $$('#ajMenu .aj-m').forEach(b => b.classList.toggle('on', b.dataset.p === p));
     const cont = $('#ajPagina');
     cont.innerHTML = `<div class="aj-pcab"><span class="aj-m-ico">${icono(P.ico)}</span><div><h3>${P.t}</h3><small>${P.s}</small></div></div>` + this['p_' + p]();
@@ -167,12 +170,64 @@ const Ajustes = {
       + this.tarjeta('💻 Tus aparatos', '<div id="gdAparatos"></div>',
         'Los móviles, tabletas y ordenadores donde has entrado con tu cuenta. Debajo de cada apartado de arriba ves cómo lo tiene cada uno. Desde aquí puedes pedirle a otro aparato que <b>cierre la sesión</b> o que <b>cambie</b> dónde guarda cada cosa: lo hará en cuanto esté abierto y con internet.');
   },
+  /* ---------- V20.4 · MIS APARATOS: dónde está abierta tu cuenta (conectado o no) y cerrar la sesión ---------- */
+  p_aparatos(){
+    const adm = typeof Aparatos !== 'undefined' && Aparatos.esAdmin();
+    return this.tarjeta('📱 Mis aparatos', '<div id="apLista"></div>',
+        'Los móviles, tabletas y ordenadores donde está abierta <b>tu cuenta</b>. 🟢 <b>Conectado</b>: la app está abierta ahora. 🟡 la usaron hace poco. ⚪ <b>Desconectado</b>. «Cerrar sesión» se hace en cuanto ese aparato se abra con internet. Si ves alguno que no es tuyo: ciérrale la sesión y cambia la contraseña en ☁️ Cuenta y nube.')
+      + (adm ? this.tarjeta('👥 Quién usa la app', '<div id="apUsuarios"><p class="aj-ayuda">Cargando…</p></div>',
+        'Las cuentas que han entrado en PorHacer3 (con la versión V20.4 o más nueva) y cuándo la usaron por última vez. Solo lo ves tú, como administradora.') : '')
+      + `<p class="aj-ayuda" style="margin:6px 4px">🔒 Este apartado solo lo ves tú (${esc(Aparatos.email())}). Las demás cuentas no lo tienen en el menú y la nube no les deja leer la lista.</p>`;
+  },
+  filaAparato(a, yo){
+    const esYo = a.id === yo, p = a.pedir || {}, st = Aparatos.estado(a);
+    const est = st === 'on' ? '🟢 Conectado ahora' : st === 'poco' ? '🟡 Abierta ' + Aparatos.hace(a.visto) : '⚪ Desconectado · usado ' + Aparatos.hace(a.visto);
+    const pend = [p.cerrar ? '⏳ Cerrará la sesión' : '', p.donde ? '⏳ Cambios pendientes' : ''].filter(Boolean).join(' · ');
+    return `<div class="gd-ap ap-${st} ${esYo ? 'yo' : ''}"><div class="gd-ap-cab"><span class="gd-ap-ico">${Aparatos.ICO[a.tipo] || '🔌'}</span><span class="gd-ap-tx"><b>${esc(a.nombre)}${esYo ? ' <em>· este aparato</em>' : ''}</b><small>${esYo ? '🟢 Este, ahora mismo' : est}${a.version ? ' · ' + esc(a.version) : ''}${pend ? ' · ' + pend : ''}</small></span></div>
+      <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `<button data-apcerrar="${a.id}" ${p.cerrar ? 'disabled' : ''}>🚪 Cerrar sesión</button><button data-apolvidar="${a.id}" aria-label="Quitar de la lista">🗑</button>`}</div></div>`;
+  },
+  pintarMisAparatos(){
+    const box = $('#apLista'); if(!box) return;
+    if(typeof Aparatos === 'undefined' || !Aparatos.uid()){ box.innerHTML = '<p class="aj-ayuda">Entra con tu cuenta (☁️ Cuenta y nube) para ver tus aparatos.</p>'; return; }
+    const yo = Aparatos.id(), rec = Aparatos.lista.length ? Aparatos.recientes() : [{ id:yo, nombre:Aparatos.nombre(), tipo:Aparatos.tipo(), visto:Date.now() }], ant = Aparatos.antiguos();
+    const on = rec.filter(a => Aparatos.estado(a) === 'on').length, otros = Aparatos.lista.filter(a => a.id !== yo && !(a.pedir || {}).cerrar);
+    box.innerHTML = `<div class="ap-res"><b>${rec.length}</b> ${rec.length === 1 ? 'aparato' : 'aparatos'} este mes · <b>${on}</b> ${on === 1 ? 'conectado' : 'conectados'} ahora</div>`
+      + rec.map(a => this.filaAparato(a, yo)).join('')
+      + (ant.length ? `<details class="ap-ant"><summary>🗄 Antiguos · ${ant.length} (más de ${Aparatos.DIAS} días sin usarse; no cuentan)</summary><p class="aj-ayuda">Casi siempre son tus mismos aparatos de antes: cuando el iPhone pierde lo guardado de la app (p. ej. al volver a ponerla en la pantalla de inicio), se apunta otra vez como nuevo. No se borran solos.</p>${ant.map(a => this.filaAparato(a, yo)).join('')}</details>` : '')
+      + (otros.length ? `<button class="btn ap-todos" data-aptodos>🚪 Cerrar la sesión en todos los demás (${otros.length})</button>` : '');
+  },
+  async pintarUsuarios(){
+    const box = $('#apUsuarios'); if(!box) return;
+    try{
+      const ls = await Aparatos.usuarios(), yo = Aparatos.email();
+      if(!$('#apUsuarios')) return;
+      const st = u => { const m = (Date.now() - (u.visto || 0)) / 60000; return m < 15 ? '🟢 Ahora' : m < 1440 ? '🟡 Hoy' : '⚪ ' + Aparatos.hace(u.visto); };
+      const mes = ls.filter(u => Date.now() - (u.visto || 0) < 30 * 864e5).length;
+      box.innerHTML = `<div class="ap-res"><b>${ls.length}</b> ${ls.length === 1 ? 'cuenta' : 'cuentas'} · <b>${mes}</b> la han usado este mes</div>`
+        + (ls.length ? ls.map(u => `<div class="gd-ap ${u.email === yo ? 'yo' : ''}"><div class="gd-ap-cab"><span class="gd-ap-ico">👤</span><span class="gd-ap-tx"><b>${esc(u.nombre || u.email || 'Sin email')}${u.email === yo ? ' <em>· tú</em>' : ''}</b><small>${u.nombre ? esc(u.email) + ' · ' : ''}${st(u)}${u.aparato ? ' · ' + esc(u.aparato) : ''}${u.version ? ' · ' + esc(u.version) : ''}</small></span></div></div>`).join('')
+          : '<p class="aj-ayuda">Aún no hay nadie apuntado. Se apuntan al abrir la app con la versión nueva.</p>');
+    }catch(e){
+      box.innerHTML = `<p class="aj-ayuda">⚠️ Todavía no se puede ver. Falta <b>publicar las reglas nuevas</b> en Firebase (archivo <b>firestore.rules</b>): Firebase › Firestore Database › Reglas › pegar el contenido › Publicar.${/permission/i.test(e.code || e.message || '') ? '' : ' (' + esc(e.message || '') + ')'}</p>`;
+    }
+  },
+  e_aparatos(cont){
+    this.pintarMisAparatos(); this.pintarUsuarios();
+    clearInterval(this._apT); this._apT = setInterval(() => { if(this.pagina !== 'aparatos' || !$('#apLista')){ clearInterval(this._apT); return; } this.pintarMisAparatos(); }, 20000);
+    $('#apLista', cont).onclick = async e => { const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+      if('aptodos' in d){ const otros = Aparatos.lista.filter(a => a.id !== Aparatos.id() && !(a.pedir || {}).cerrar);
+        if(!await popConfirmar('🚪 Cerrar la sesión en todos los demás', 'Se cerrará la sesión en los otros ' + otros.length + ' aparatos en cuanto se abran con internet. Este se queda abierto. Para volver a usar la nube allí, habrá que entrar otra vez con el email y la contraseña. No se borra nada.', 'Cerrar las sesiones')) return;
+        let n = 0; for(const a of otros){ try{ await Aparatos.pedir(a.id, { 'pedir.cerrar':true }); n++; }catch(er){ console.warn(er); } }
+        toast('⏳ Pedido en ' + n + (n === 1 ? ' aparato' : ' aparatos'), null, null, 2500); return; }
+      // lo demás (nombre, cerrar sesión, quitar de la lista) funciona igual que en «Guardar: nube o aparato»
+      await this.botonAparato(d); this.pintarMisAparatos();
+    };
+  },
   nomDonde(sec){ return { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas' }[sec] || sec; },
   async aplicarDonde(sec, a, borrar){ if(Guardar.NUEVOS[sec]) await Guardar.cambiar(sec, a, borrar); else await Mio.cambiarDonde(sec, a, borrar); if(typeof Aparatos !== 'undefined') Aparatos.publicar(); },
   pintarAparatos(){
     const box = $('#gdAparatos'); if(!box) return;
     if(typeof Aparatos === 'undefined' || !Aparatos.uid()){ box.innerHTML = '<p class="aj-ayuda">Entra con tu cuenta (☁️ Cuenta y nube) para ver tus aparatos.</p>'; $$('[data-otros]').forEach(x => x.innerHTML = ''); return; }
-    const yo = Aparatos.id(), ls = Aparatos.lista.length ? Aparatos.lista : [{ id:yo, nombre:Aparatos.nombre(), tipo:Aparatos.tipo(), visto:Date.now(), donde:Aparatos.dondeTodo() }];
+    const yo = Aparatos.id(), ls = Aparatos.lista.length ? Aparatos.recientes() : [{ id:yo, nombre:Aparatos.nombre(), tipo:Aparatos.tipo(), visto:Date.now(), donde:Aparatos.dondeTodo() }], ant = Aparatos.antiguos();
     const ico = a => Aparatos.ICO[a.tipo] || '🔌';
     // debajo de cada apartado: cómo lo tiene cada aparato
     $$('[data-otros]').forEach(x => { const k = x.dataset.otros, n = ls.filter(a => a.donde && a.donde[k]);
@@ -180,7 +235,9 @@ const Ajustes = {
     box.innerHTML = ls.map(a => { const esYo = a.id === yo, p = a.pedir || {};
       const pend = [p.cerrar ? '⏳ Cerrará la sesión' : '', p.donde ? '⏳ Cambios pendientes' : ''].filter(Boolean).join(' · ');
       return `<div class="gd-ap ${esYo ? 'yo' : ''}"><div class="gd-ap-cab"><span class="gd-ap-ico">${ico(a)}</span><span class="gd-ap-tx"><b>${esc(a.nombre)}${esYo ? ' <em>· este aparato</em>' : ''}</b><small>${esYo ? 'Ahora mismo' : 'Usado ' + Aparatos.hace(a.visto)}${a.version ? ' · ' + esc(a.version) : ''}${pend ? ' · ' + pend : ''}</small></span></div>
-        <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `<button data-apcambiar="${a.id}">⚙️ Nube o aparato</button><button data-apcerrar="${a.id}" ${p.cerrar ? 'disabled' : ''}>🚪 Cerrar sesión</button><button data-apolvidar="${a.id}">🗑</button>`}</div></div>`; }).join('');
+        <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `<button data-apcambiar="${a.id}">⚙️ Nube o aparato</button><button data-apcerrar="${a.id}" ${p.cerrar ? 'disabled' : ''}>🚪 Cerrar sesión</button><button data-apolvidar="${a.id}">🗑</button>`}</div></div>`; }).join('')
+      + (ant.length && Aparatos.esAdmin() ? `<p class="aj-ayuda">🗄 Hay ${ant.length} ${ant.length === 1 ? 'aparato antiguo' : 'aparatos antiguos'} (más de ${Aparatos.DIAS} días sin usarse) que no cuentan. Los ves en ${this.enlace('aparatos', '📱 Mis aparatos ›')}.</p>` : '');
+    this.enlazarEnlaces(box);
   },
   async cambiarEnOtro(id){
     const a = Aparatos.lista.find(x => x.id === id); if(!a) return;
@@ -195,18 +252,19 @@ const Ajustes = {
     try{ await Aparatos.pedir(id, Object.fromEntries(Object.entries(cambios).map(([k, val]) => ['pedir.donde.' + k, val]))); toast('⏳ Pedido. ' + a.nombre + ' lo cambiará en cuanto se abra', null, null, 3500); }
     catch(e){ console.warn(e); popAviso('No se ha podido', e.message || ''); }
   },
-  e_donde(cont){
-    this.enlazarEnlaces(cont);
-    this.pintarAparatos();
-    $('#gdAparatos', cont).onclick = async e => { const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+  async botonAparato(d){
       if('apnom' in d){ const v = await popup({ tit:'✏️ Nombre de este aparato', html:`<input id="apNom" value="${esc(Aparatos.nombre())}" maxlength="30">`, botones:[{ txt:'Cancelar', val:null }, { txt:'Guardar', cls:'btn-pri', val:c => $('#apNom', c).value.trim() }] });
-        if(v){ lsSet('ph3-dev-nombre', v); await Aparatos.publicar(); this.pintarAparatos(); } }
+        if(v){ lsSet('ph3-dev-nombre', v); await Aparatos.publicar(); this.pintarAparatos(); this.pintarMisAparatos(); } }
       else if(d.apcambiar) this.cambiarEnOtro(d.apcambiar);
       else if(d.apcerrar){ const a = Aparatos.lista.find(x => x.id === d.apcerrar); if(!a || !await popConfirmar('🚪 Cerrar la sesión', 'Se cerrará la sesión en «' + a.nombre + '» en cuanto se abra con internet. Para volver a usar la nube allí habrá que entrar otra vez con el email y la contraseña.', 'Cerrar la sesión')) return;
         try{ await Aparatos.pedir(a.id, { 'pedir.cerrar':true }); toast('⏳ Pedido: ' + a.nombre + ' cerrará la sesión'); }catch(er){ popAviso('No se ha podido', er.message || ''); } }
       else if(d.apolvidar){ const a = Aparatos.lista.find(x => x.id === d.apolvidar); if(!a || !await popConfirmar('🗑 Quitar de la lista', '¿Quitar «' + a.nombre + '» de la lista? (Si se vuelve a abrir con tu cuenta, aparecerá otra vez. Para que no pueda entrar, usa antes «Cerrar sesión».)', 'Quitar')) return;
         try{ await Aparatos.ref().doc(a.id).delete(); }catch(er){ popAviso('No se ha podido', er.message || ''); } }
-    };
+  },
+  e_donde(cont){
+    this.enlazarEnlaces(cont);
+    this.pintarAparatos();
+    $('#gdAparatos', cont).onclick = async e => { const b = e.target.closest('button'); if(!b) return; this.botonAparato(b.dataset); };
     $$('[data-donde] button', cont).forEach(b => b.onclick = async () => {
       const sec = b.parentNode.dataset.donde, a = b.dataset.v, nom = { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas' }[sec], n = ['agenda','gastos','grabar','escribir'].includes(sec) ? '' : 'n';
       const ahora = this.dondeDe(sec); if(ahora === a) return;

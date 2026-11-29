@@ -1901,3 +1901,11 @@ body.pipeta-on #editor{visibility:hidden}
 .gx-ordenando{user-select:none;-webkit-user-select:none}
 .gx-ordenando .gx-fila:not(.gx-lev),.gx-ordenando .gx-lrow:not(.gx-lev){transition:transform .12s}
 .gx-fila:not(.ed) .gx-cara{-webkit-user-select:none;user-select:none}
+/* V20.4 · Mis aparatos */
+.ap-res{font-size:14px;font-weight:700;color:var(--ink2);margin:0 2px 10px}
+.ap-res b{color:var(--ink);font-size:16px}
+.gd-ap.ap-on{border-color:#4caf50}
+.gd-ap.ap-off{opacity:.8}
+.ap-ant{margin-top:10px}
+.ap-ant summary{cursor:pointer;font-weight:800;padding:8px 2px;color:var(--ink2)}
+.ap-todos{width:100%;margin-top:12px;padding:12px;border-radius:14px;font-weight:900;color:#c4170f;background:var(--card);border:1.5px solid #e9b3ae}

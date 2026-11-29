@@ -6,6 +6,16 @@
 
 const Aparatos = {
   lista: [], _sub: null, _uid: null,
+  // V20.4: los que llevan más de 30 días sin usarse van a «Antiguos» (NO se borran) y no cuentan en los recuadros
+  DIAS: 30,
+  // quién puede ver la lista de las personas que usan la app (y así está también en firestore.rules)
+  ADMIN: ['elialtarriba@gmail.com', 'lisaltarriba@gmail.com'],
+  email(){ try{ return ((Nube.auth.currentUser || {}).email || '').toLowerCase(); }catch(e){ return ''; } },
+  esAdmin(){ return this.ADMIN.includes(this.email()); },
+  recientes(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id === yo || (a.visto || 0) >= lim); },
+  antiguos(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id !== yo && (a.visto || 0) < lim); },
+  // 🟢 conectado ahora · 🟡 abierto hace poco · ⚪ desconectado
+  estado(a){ const m = (Date.now() - (a.visto || 0)) / 60000; if(a.id === this.id() || (a.activo !== false && m < 2.5)) return 'on'; if(m < 60) return 'poco'; return 'off'; },
   id(){ let i = lsGet('ph3-dev-id'); if(!i){ i = 'ap_' + nuevoId('d'); lsSet('ph3-dev-id', i); } return i; },
   tipo(){
     const u = navigator.userAgent || '', toque = navigator.maxTouchPoints > 1;
@@ -24,11 +34,21 @@ const Aparatos = {
   ref(){ return Nube.db.collection('usuarios').doc(this.uid()).collection('aparatos'); },
   dondeTodo(){ const o = {}; Ajustes.DONDE.forEach(([k]) => { try{ o[k] = Ajustes.dondeDe(k); }catch(e){} }); return o; },
 
-  async publicar(){
+  async publicar(activo){
     if(!this.uid()) return;
-    try{ await this.ref().doc(this.id()).set({ id:this.id(), nombre:this.nombre(), tipo:this.tipo(), visto:Date.now(), version:typeof VERSION !== 'undefined' ? VERSION : '', donde:this.dondeTodo() }, { merge:true }); }
+    activo = activo !== false && !document.hidden;
+    try{ await this.ref().doc(this.id()).set({ id:this.id(), nombre:this.nombre(), tipo:this.tipo(), visto:Date.now(), activo, version:typeof VERSION !== 'undefined' ? VERSION : '', donde:this.dondeTodo() }, { merge:true }); }
     catch(e){ console.warn('aparatos', e); }
+    this.publicarUso();
   },
+  // V20.4 · «Quién usa la app»: cada cuenta apunta (solo en su ficha) su email y cuándo usó la app. Solo la administradora lo ve.
+  async publicarUso(){
+    const u = this.uid(); if(!u || (this._usoT && Date.now() - this._usoT < 10 * 60000)) return; this._usoT = Date.now();
+    try{ const cu = Nube.auth.currentUser || {};
+      await Nube.db.collection('usoApp').doc(u).set({ uid:u, email:(cu.email || '').toLowerCase(), nombre:cu.displayName || '', visto:Date.now(), version:typeof VERSION !== 'undefined' ? VERSION : '', aparato:this.nombre() }, { merge:true }); }
+    catch(e){ /* sin las reglas nuevas publicadas, no se puede: no pasa nada */ }
+  },
+  async usuarios(){ const sn = await Nube.db.collection('usoApp').get(); return sn.docs.map(d => d.data()).filter(Boolean).sort((a, b) => (b.visto || 0) - (a.visto || 0)); },
   vigilar(){
     const u = this.uid();
     if(u === this._uid) return;
@@ -42,6 +62,7 @@ const Aparatos = {
       const yo = this.lista.find(a => a.id === this.id());
       if(yo && yo.pedir) this.obedecer(yo.pedir);
       if(typeof Ajustes !== 'undefined' && Ajustes.pagina === 'donde' && $('#gdAparatos')) Ajustes.pintarAparatos();
+      if(typeof Ajustes !== 'undefined' && Ajustes.pagina === 'aparatos' && $('#apLista')) Ajustes.pintarMisAparatos();
     }, e => console.warn('aparatos', e));
   },
   // lo que ha pedido otro aparato
@@ -66,7 +87,9 @@ const Aparatos = {
   iniciar(){
     setTimeout(() => this.vigilar(), 2500);
     setInterval(() => this.vigilar(), 3000);
-    setInterval(() => this.publicar(), 5 * 60000);
-    document.addEventListener('visibilitychange', () => { if(!document.hidden) this.publicar(); });
+    // V20.4: mientras la app está abierta y a la vista, avisa cada minuto (para saber si está conectada); al esconderla, avisa que se va
+    setInterval(() => { if(!document.hidden) this.publicar(); }, 60000);
+    document.addEventListener('visibilitychange', () => this.publicar(!document.hidden));
+    addEventListener('pagehide', () => this.publicar(false));
   }
 };
