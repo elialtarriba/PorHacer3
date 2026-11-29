@@ -182,19 +182,19 @@ const Ajustes = {
   filaAparato(a, yo){
     const esYo = a.id === yo, p = a.pedir || {}, st = Aparatos.estado(a);
     const est = st === 'on' ? '🟢 Conectado ahora' : st === 'poco' ? '🟡 Abierta ' + Aparatos.hace(a.visto) : '⚪ Desconectado · usado ' + Aparatos.hace(a.visto);
-    const pend = [p.cerrar ? '⏳ Cerrará la sesión' : '', p.donde ? '⏳ Cambios pendientes' : ''].filter(Boolean).join(' · ');
+    const pend = [a.cerrada ? '🚪 Sesión cerrada' : p.cerrar ? '⏳ Cerrará la sesión al abrirse' : '', p.donde ? '⏳ Cambios pendientes' : ''].filter(Boolean).join(' · ');
     return `<div class="gd-ap ap-${st} ${esYo ? 'yo' : ''}"><div class="gd-ap-cab"><span class="gd-ap-ico">${Aparatos.ICO[a.tipo] || '🔌'}</span><span class="gd-ap-tx"><b>${esc(a.nombre)}${esYo ? ' <em>· este aparato</em>' : ''}</b><small>${esYo ? '🟢 Este, ahora mismo' : est}${a.version ? ' · ' + esc(a.version) : ''}${pend ? ' · ' + pend : ''}</small></span></div>
-      <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `<button data-apcerrar="${a.id}" ${p.cerrar ? 'disabled' : ''}>🚪 Cerrar sesión</button><button data-apolvidar="${a.id}" aria-label="Quitar de la lista">🗑</button>`}</div></div>`;
+      <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `${p.cerrar || a.cerrada ? '' : `<button data-apcerrar="${a.id}">🚪 Cerrar sesión</button>`}<button data-apolvidar="${a.id}" aria-label="Quitar de la lista">🗑 Quitar de la lista</button>`}</div></div>`;
   },
   pintarMisAparatos(){
     const box = $('#apLista'); if(!box) return;
     if(typeof Aparatos === 'undefined' || !Aparatos.uid()){ box.innerHTML = '<p class="aj-ayuda">Entra con tu cuenta (☁️ Cuenta y nube) para ver tus aparatos.</p>'; return; }
     const yo = Aparatos.id(), rec = Aparatos.lista.length ? Aparatos.recientes() : [{ id:yo, nombre:Aparatos.nombre(), tipo:Aparatos.tipo(), visto:Date.now() }], ant = Aparatos.antiguos();
-    const on = rec.filter(a => Aparatos.estado(a) === 'on').length, otros = Aparatos.lista.filter(a => a.id !== yo && !(a.pedir || {}).cerrar);
-    box.innerHTML = `<div class="ap-res"><b>${rec.length}</b> ${rec.length === 1 ? 'aparato' : 'aparatos'} este mes · <b>${on}</b> ${on === 1 ? 'conectado' : 'conectados'} ahora</div>`
+    const on = rec.filter(a => Aparatos.estado(a) === 'on').length, otros = Aparatos.lista.filter(a => a.id !== yo && !Aparatos._fuera(a));
+    box.innerHTML = `<div class="ap-res"><b>${rec.length}</b> ${rec.length === 1 ? 'aparato' : 'aparatos'} con la sesión abierta · <b>${on}</b> ${on === 1 ? 'conectado' : 'conectados'} ahora</div>`
       + rec.map(a => this.filaAparato(a, yo)).join('')
-      + (ant.length ? `<details class="ap-ant"><summary>🗄 Antiguos · ${ant.length} (más de ${Aparatos.DIAS} días sin usarse; no cuentan)</summary><p class="aj-ayuda">Casi siempre son tus mismos aparatos de antes: cuando el iPhone pierde lo guardado de la app (p. ej. al volver a ponerla en la pantalla de inicio), se apunta otra vez como nuevo. No se borran solos.</p>${ant.map(a => this.filaAparato(a, yo)).join('')}</details>` : '')
-      + (otros.length ? `<button class="btn ap-todos" data-aptodos>🚪 Cerrar la sesión en todos los demás (${otros.length})</button>` : '');
+      // V20.6: los viejos, los que esperan cerrar y los ya cerrados no se ven (no se borran)
+      + (otros.length ? `<button class="btn ap-todos" data-aptodos>🚪 Cerrar la sesión en todos los demás</button>` : '');
   },
   async pintarUsuarios(){
     const box = $('#apUsuarios'); if(!box) return;
@@ -236,7 +236,7 @@ const Ajustes = {
       const pend = [p.cerrar ? '⏳ Cerrará la sesión' : '', p.donde ? '⏳ Cambios pendientes' : ''].filter(Boolean).join(' · ');
       return `<div class="gd-ap ${esYo ? 'yo' : ''}"><div class="gd-ap-cab"><span class="gd-ap-ico">${ico(a)}</span><span class="gd-ap-tx"><b>${esc(a.nombre)}${esYo ? ' <em>· este aparato</em>' : ''}</b><small>${esYo ? 'Ahora mismo' : 'Usado ' + Aparatos.hace(a.visto)}${a.version ? ' · ' + esc(a.version) : ''}${pend ? ' · ' + pend : ''}</small></span></div>
         <div class="gd-ap-b">${esYo ? `<button data-apnom>✏️ Nombre</button>` : `<button data-apcambiar="${a.id}">⚙️ Nube o aparato</button><button data-apcerrar="${a.id}" ${p.cerrar ? 'disabled' : ''}>🚪 Cerrar sesión</button><button data-apolvidar="${a.id}">🗑</button>`}</div></div>`; }).join('')
-      + (ant.length && Aparatos.esAdmin() ? `<p class="aj-ayuda">🗄 Hay ${ant.length} ${ant.length === 1 ? 'aparato antiguo' : 'aparatos antiguos'} (más de ${Aparatos.DIAS} días sin usarse) que no cuentan. Los ves en ${this.enlace('aparatos', '📱 Mis aparatos ›')}.</p>` : '');
+;
     this.enlazarEnlaces(box);
   },
   async cambiarEnOtro(id){

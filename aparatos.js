@@ -12,8 +12,12 @@ const Aparatos = {
   ADMIN: ['elialtarriba@gmail.com', 'lisaltarriba@gmail.com'],
   email(){ try{ return ((Nube.auth.currentUser || {}).email || '').toLowerCase(); }catch(e){ return ''; } },
   esAdmin(){ return this.ADMIN.includes(this.email()); },
-  recientes(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id === yo || (a.visto || 0) >= lim); },
-  antiguos(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id !== yo && (a.visto || 0) < lim); },
+  // V20.5: los que ya cerraron la sesión o la tienen que cerrar van aparte (no se borran)
+  _fuera(a){ return !!(a.cerrada || (a.pedir || {}).cerrar); },
+  recientes(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id === yo || ((a.visto || 0) >= lim && !this._fuera(a))); },
+  antiguos(){ const lim = Date.now() - this.DIAS * 864e5, yo = this.id(); return this.lista.filter(a => a.id !== yo && (a.visto || 0) < lim && !this._fuera(a)); },
+  esperando(){ const yo = this.id(); return this.lista.filter(a => a.id !== yo && !a.cerrada && (a.pedir || {}).cerrar); },
+  cerradas(){ const yo = this.id(); return this.lista.filter(a => a.id !== yo && a.cerrada); },
   // 🟢 conectado ahora · 🟡 abierto hace poco · ⚪ desconectado
   estado(a){ const m = (Date.now() - (a.visto || 0)) / 60000; if(a.id === this.id() || (a.activo !== false && m < 2.5)) return 'on'; if(m < 60) return 'poco'; return 'off'; },
   id(){ let i = lsGet('ph3-dev-id'); if(!i){ i = 'ap_' + nuevoId('d'); lsSet('ph3-dev-id', i); } return i; },
@@ -37,7 +41,7 @@ const Aparatos = {
   async publicar(activo){
     if(!this.uid()) return;
     activo = activo !== false && !document.hidden;
-    try{ await this.ref().doc(this.id()).set({ id:this.id(), nombre:this.nombre(), tipo:this.tipo(), visto:Date.now(), activo, version:typeof VERSION !== 'undefined' ? VERSION : '', donde:this.dondeTodo() }, { merge:true }); }
+    try{ await this.ref().doc(this.id()).set({ id:this.id(), nombre:this.nombre(), tipo:this.tipo(), visto:Date.now(), activo, cerrada:false, version:typeof VERSION !== 'undefined' ? VERSION : '', donde:this.dondeTodo() }, { merge:true }); }
     catch(e){ console.warn('aparatos', e); }
     this.publicarUso();
   },
@@ -75,7 +79,8 @@ const Aparatos = {
         try{ await Ajustes.aplicarDonde(sec, a, false); toast((a === 'nube' ? '☁️ ' : '📱 ') + 'Desde otro aparato: ' + Ajustes.nomDonde(sec) + ' ahora se guarda en ' + (a === 'nube' ? 'la nube' : 'este aparato'), null, null, 4000); }catch(e){ console.warn(e); }
       }
       await this.publicar();
-      if(p.cerrar){ toast('🚪 Se ha cerrado la sesión desde otro aparato', null, null, 5000); lsSet('ph3-cache-tid', null); setTimeout(() => Nube.auth.signOut(), 600); }
+      if(p.cerrar){ try{ await this.ref().doc(this.id()).set({ cerrada:true, cerradaEn:Date.now(), activo:false }, { merge:true }); }catch(e){}
+        toast('🚪 Se ha cerrado la sesión desde otro aparato', null, null, 5000); lsSet('ph3-cache-tid', null); setTimeout(() => Nube.auth.signOut(), 600); }
     }catch(e){ console.warn('aparatos', e); }
     this._obedeciendo = false;
   },
