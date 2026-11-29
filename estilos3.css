@@ -1910,3 +1910,11 @@ body.pipeta-on #editor{visibility:hidden}
 .ap-ant summary{cursor:pointer;font-weight:800;padding:8px 2px;color:var(--ink2)}
 .ap-todos{width:100%;margin-top:12px;padding:12px;border-radius:14px;font-weight:900;color:#c4170f;background:var(--card);border:1.5px solid #e9b3ae}
 .aj-salir{color:#c4170f !important;font-weight:900}
+
+/* V20.13 · Gastos: «Borrar ya» en el aviso y lista de pestañas */
+#toast button{white-space:nowrap;flex:none}
+#toast .toast-ya{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.75);margin-left:6px}
+#toast span{min-width:0}
+.gx-tabsel{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 26px 0 10px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:800;max-width:170px}
+.gx-tabsel select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-size:15px;color:inherit;min-width:0;width:100%;text-overflow:ellipsis;padding:8px 0;outline:none}
+.gx-tabsel em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;pointer-events:none}

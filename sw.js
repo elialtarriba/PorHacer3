@@ -1,12 +1,12 @@
 // PorHacer3 · service worker: la app funciona sin conexión
-const CACHE = 'porhacer3-v207';
+const CACHE = 'porhacer3-v209';
 const ARCHIVOS = [
-  './', './index.html', './manifest.json', './estilos.css?v=207', './estilos3.css?v=207',
-  './i18n.js?v=207', './iconos.js?v=207', './iconos-home.js?v=207', './mio.js?v=207', './agenda.js?v=207', './tickets.js?v=207', './gastos.js?v=207', './guardar.js?v=207', './aparatos.js?v=207', './pdfvisor.js?v=207', './sitios.js?v=207', './grabar.js?v=207', './estudio.js?v=207', './escribir.js?v=207', './celdas.js?v=207', './documentos.js?v=207', './edicion.js?v=207', './portada.js?v=207', './temas.js?v=207', './db.js?v=207', './firebase-config.js?v=207', './email-config.js?v=207', './nube.js?v=207',
-  './correo.js?v=207', './audio.js?v=207', './fiesta.js?v=207', './avisos.js?v=207', './bloc.js?v=207', './listas.js?v=207', './listas.png', './lame.min.js', './html2canvas.min.js', './jspdf.min.js', './pdf6.min.js?v=207', './pdf6.worker.min.js?v=207',
-  './fotos.js?v=207', './videos.js?v=207', './voz.js?v=207', './calendario.js?v=207', './ajustes.js?v=207',
-  './copias.js?v=207', './seguro.js?v=207', './app.js?v=207',
-  './zoom.js?v=207', './pipeta.js?v=207', './purify.min.js', './firebase-app-compat.js', './firebase-auth-compat.js', './firebase-firestore-compat.js', './logo.png', './calculadora.html?v=207', './logo_elibi.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
+  './', './index.html', './manifest.json', './estilos.css?v=209', './estilos3.css?v=209',
+  './i18n.js?v=209', './iconos.js?v=209', './iconos-home.js?v=209', './mio.js?v=209', './agenda.js?v=209', './tickets.js?v=209', './gastos.js?v=209', './guardar.js?v=209', './aparatos.js?v=209', './pdfvisor.js?v=209', './sitios.js?v=209', './grabar.js?v=209', './estudio.js?v=209', './escribir.js?v=209', './celdas.js?v=209', './documentos.js?v=209', './edicion.js?v=209', './portada.js?v=209', './temas.js?v=209', './db.js?v=209', './firebase-config.js?v=209', './email-config.js?v=209', './nube.js?v=209',
+  './correo.js?v=209', './audio.js?v=209', './fiesta.js?v=209', './avisos.js?v=209', './bloc.js?v=209', './listas.js?v=209', './listas.png', './lame.min.js', './html2canvas.min.js', './jspdf.min.js', './pdf6.min.js?v=209', './pdf6.worker.min.js?v=209',
+  './fotos.js?v=209', './videos.js?v=209', './voz.js?v=209', './calendario.js?v=209', './ajustes.js?v=209',
+  './copias.js?v=209', './seguro.js?v=209', './app.js?v=209',
+  './zoom.js?v=209', './pipeta.js?v=209', './purify.min.js', './firebase-app-compat.js', './firebase-auth-compat.js', './firebase-firestore-compat.js', './logo.png', './calculadora.html?v=209', './logo_elibi.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
 ];
 // V19: la librería de Firebase va dentro de la app (carpeta firebase/), así funciona sin internet desde el primer día
 

@@ -346,8 +346,14 @@ const Gastos = {
   },
   pintarCols(){
     const n = c => this.todos().filter(x => !x.ok && (x.color || '') === c).length;   // en todas las pestañas
-    $('#gxCols').innerHTML = `<button data-f="" class="${!this.filtro ? 'on' : ''}">Todas</button>` + this.COLORES.slice(1).map(([c, t, h]) =>
+    // V20.13: lista desplegable con todas las pestañas, para saltar rápido de una a otra
+    const ts = this.tabs(), act = this.global() ? '' : this.tabActiva(), np = id => this.todos().filter(x => !x.ok && this.tabDe(x) === id).length;
+    const sel = ts.length > 1 ? `<label class="gx-tabsel" aria-label="Ir a una pestaña"><span>📑</span><select id="gxTabSel">${act ? '' : '<option value="" selected>Pestañas…</option>'}${ts.map(t => `<option value="${t.id}" ${t.id === act ? 'selected' : ''}>${esc(t.nombre)}${np(t.id) ? ' (' + np(t.id) + ')' : ''}</option>`).join('')}</select><em>▾</em></label>` : '';
+    $('#gxCols').innerHTML = sel + `<button data-f="" class="${!this.filtro ? 'on' : ''}">Todas</button>` + this.COLORES.slice(1).map(([c, t, h]) =>
       `<button data-f="${c}" class="${this.filtro === c ? 'on' : ''}" aria-label="${t}"><i style="background:${h}"></i>${n(c) || ''}</button>`).join('');
+    const s = $('#gxTabSel');
+    if(s) s.onchange = async () => { const id = s.value; if(!id) return; await this.guardarEdicion(); this.filtro = ''; this.q = ''; const q = $('#gxQ'); if(q) q.value = '';
+      lsSet('ph3-gx-tab', id); this.pintar(); const on = $('#gxTabs .gx-tab.on'); if(on) on.scrollIntoView({ inline:'center', block:'nearest', behavior:'smooth' }); };
   },
   /* ---------- Cada nota: «¿Qué es?» (con su importe) y debajo sus líneas; cada importe con su casilla para tacharlo ---------- */
   RE_IMP: /^(.*?)\s*(\d+(?:[.,]\d{1,2})?)\s*€\s*$/,
@@ -629,7 +635,12 @@ const Gastos = {
     if(this.editando === id) this.editando = null;
     const x = this.uno(id); if(!x) return;
     await this._quitar(id); this.pintarCols();
-    toast('🗑 Nota eliminada', 'Deshacer', async () => { await this._poner(x.id, x); this.pintar(); toast('↩️ La nota vuelve a estar'); }, 5000);
+    // V20.13: con el nombre de la nota, 5 segundos, y «Borrar ya» para no esperar
+    const nom = (this.titulo(x) || 'Nota').trim().slice(0, 40) || 'Nota';
+    toast('🗑 «' + nom + '» eliminada', 'Deshacer', async () => { await this._poner(x.id, x); this.pintar(); toast('↩️ «' + nom + '» vuelve a estar'); }, 5000, false, true);
+    const tt = $('#toast'), ya = document.createElement('button'); ya.className = 'toast-ya'; ya.textContent = 'Borrar ya';
+    ya.onclick = () => { tt.classList.remove('ver'); clearTimeout(_toastT); if(!this.uno(id)) Mio.quitarFotos(x.fotos || []); };
+    tt.appendChild(ya);
     setTimeout(() => { if(!this.uno(id)) Mio.quitarFotos(x.fotos || []); }, 7000);
     setTimeout(() => this.pintar(), 260);
   },
@@ -644,7 +655,13 @@ const Gastos = {
   /* ---------- V20.3 · Arrastrar para ordenar ----------
      Notas: mantener pulsada la nota un momento (se levanta) y arrastrarla arriba o abajo.
      Líneas de una nota (al editarla): coger el asa ⠿ de la izquierda y arrastrar. */
+  // V20.14: con el dedo en la pantalla no se redibuja la lista (si no, el gesto de deslizar se perdía y la nota «volvía»)
+  pintarSiSePuede(){ if(this._dedo){ this._pintarLuego = true; return; } this.pintar(); },
   enlazarArrastre(c){
+    c.addEventListener('pointerdown', () => { this._dedo = true; }, true);
+    const soltar = () => { if(!this._dedo) return; this._dedo = false;
+      if(this._pintarLuego){ this._pintarLuego = false; setTimeout(() => { if(this.abierto() && !this.editando && !this._ordenando && !this._dedo) this.pintar(); }, 400); } };
+    document.addEventListener('pointerup', soltar, true); document.addEventListener('pointercancel', soltar, true);
     let D = null, R = null;
     const scr = () => c.scrollHeight > c.clientHeight ? c : document.scrollingElement;
     const bucle = () => { if(!R) return; const r = c.getBoundingClientRect(), m = 70, top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight);
@@ -751,9 +768,9 @@ const Gastos = {
     const q = $('#gxQ', v); q.oninput = () => { this.q = q.value; this.pintar(); };
     const t = $('#gxTit', v); t.onchange = () => this.renombrar(); t.onkeydown = e => { if(e.key === 'Enter') t.blur(); };
     document.addEventListener('keydown', e => { if(e.key === 'Escape' && this.abierto() && !$('#mioPop') && !$('.vfg')) this.cerrar(); });
-    Mio.al('gastos', async () => { if(this.clave || this.cifrado()) await this.sync(); this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar(); });
+    Mio.al('gastos', async () => { if(this.clave || this.cifrado()) await this.sync(); this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintarSiSePuede(); });
     Mio.al('tickets', () => this.migrar());
-    Mio.al('fotos', async () => { if(this.clave) await this.sync(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar(); });
+    Mio.al('fotos', async () => { if(this.clave) await this.sync(); if(this.abierto() && !this.editando && !this._ordenando) this.pintarSiSePuede(); });
   },
   // antes, las notas de Gastos se guardaban con los Tickets: se pasan a su propio apartado (con sus fotos)
   async migrar(){
@@ -769,7 +786,7 @@ const Gastos = {
         await Mio.quitar('tickets', x.id);
       }
     }catch(e){ console.warn('gastos migrar', e); }
-    this._migrando = false; this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintar();
+    this._migrando = false; this.pintarBoton(); if(this.abierto() && !this.editando && !this._ordenando) this.pintarSiSePuede();
   },
   iniciar(){
     setTimeout(() => this.migrar(), 2500);
