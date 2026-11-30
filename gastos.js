@@ -13,7 +13,37 @@ const Gastos = {
   nombre(){ if(this.cerrado()) return lsGet('ph3-gx-nombre') || 'Gastos'; const m = this._uno('gx__meta'), n = ((m && m.nombre) || '').trim() || 'Gastos'; if(m && lsGet('ph3-gx-nombre') !== n) lsSet('ph3-gx-nombre', n); return n; },
   todos(){ return this._items().filter(x => x.tipo === 'gasto'); },
   /* Pestañas (por ejemplo, los 12 meses): cada nota es de una pestaña; las de antes, de la primera */
-  tabs(){ return this.meta().tabs || []; },
+  /* V20.15: cada pestaña es su propio registro (gx__tab__<id>), así dos aparatos no se pisan las pestañas.
+     (Antes todas iban dentro de gx__meta y el último aparato que guardaba borraba las que había creado el otro.) */
+  TABP: 'gx__tab__',
+  tabs(){
+    const rs = this._items().filter(x => x.tipo === 'gastos-tab');
+    if(!rs.length) return this.meta().tabs || [];
+    return rs.sort((a, b) => ((a.pos || 0) - (b.pos || 0)) || ((a.creado || 0) - (b.creado || 0)))
+      .map(x => { const t = { id:x.tab, nombre:x.nombre, pos:x.pos || 0, creado:x.creado || 0 }; if(x.color) t.color = x.color; return t; });
+  },
+  // guarda la lista de pestañas: solo se escribe la que cambia; la que ya no está se borra (con lápida, para que no vuelva)
+  async guardarTabs(ts){
+    const ya = new Map(this._items().filter(x => x.tipo === 'gastos-tab').map(x => [x.tab, x])), ahora = Date.now();
+    for(const [i, t] of ts.entries()){
+      const o = ya.get(t.id), rec = { id:this.TABP + t.id, tipo:'gastos-tab', tab:t.id, nombre:t.nombre || 'Pestaña', color:t.color || '', pos:i, creado:(o && o.creado) || t.creado || ahora, cambiado:ahora };
+      if(!o || o.nombre !== rec.nombre || (o.color || '') !== rec.color || (o.pos || 0) !== i) await this._poner(rec.id, rec);
+    }
+    for(const id of ya.keys()) if(!ts.some(t => t.id === id)) await this._quitar(this.TABP + id);
+    // copia dentro de gx__meta, por si algún aparato aún tiene la versión de antes
+    const m = this.meta(); m.tabs = ts.map(t => { const x = { id:t.id, nombre:t.nombre }; if(t.color) x.color = t.color; return x; }); m.cambiado = ahora; await this._poner(m.id, m);
+  },
+  // las pestañas que solo están en gx__meta (de antes, o de un aparato con la versión vieja) pasan a ser registros
+  async pasarTabs(){
+    const m = this._cache.get('gx__meta'); if(!m || !(m.tabs || []).length) return 0;
+    const tiene = new Set(this._items().filter(x => x.tipo === 'gastos-tab').map(x => x.tab)), lap = Mio._lapidas || new Set(), base = tiene.size;
+    let n = 0;
+    for(const [i, t] of m.tabs.entries()){
+      if(!t || !t.id || tiene.has(t.id) || lap.has('gastos__' + this.TABP + t.id)) continue;
+      await this._poner(this.TABP + t.id, { id:this.TABP + t.id, tipo:'gastos-tab', tab:t.id, nombre:t.nombre || 'Pestaña', color:t.color || '', pos:base + i, creado:Date.now(), cambiado:Date.now() }); n++;
+    }
+    return n;
+  },
   tabDe(x){ const ts = this.tabs(); return x.tab && ts.some(t => t.id === x.tab) ? x.tab : (ts[0] ? ts[0].id : ''); },
   tabActiva(){ const ts = this.tabs(), a = lsGet('ph3-gx-tab'); const r = ts.some(t => t.id === a) ? a : (ts[0] ? ts[0].id : ''); if(r && r !== a) lsSet('ph3-gx-tab', r); return r; },
   deTab(){ const a = this.tabActiva(); return this.todos().filter(x => !a || this.tabDe(x) === a); },
@@ -51,7 +81,7 @@ const Gastos = {
     if(!this.cifrado()){ await Mio.poner('fotos', id, { img, t:t || Date.now(), de:'gastos' }); return; }
     const e = await this._enc(img); this._fotos.set(id, img); this._fct.set(id, e.ct); await Mio.poner('fotos', id, { img:'', iv:e.iv, ct:e.ct, t:t || Date.now(), de:'gastos' });
   },
-  _olvidar(){ this.clave = null; this._sal = null; this._cache.clear(); this._ct.clear(); this._fotos.clear(); this._fct.clear(); },
+  _olvidar(){ this._noLeidas = new Set(); this.clave = null; this._sal = null; this._cache.clear(); this._ct.clear(); this._fotos.clear(); this._fct.clear(); },
   // pone al día lo descifrado con lo que hay guardado (y cifra lo que llegue sin cifrar)
   sync(){ this._cola = (this._cola || Promise.resolve()).then(() => this._sync()).catch(e => console.warn('gastos cifrado', e)); return this._cola; },
   async _sync(){
@@ -65,10 +95,12 @@ const Gastos = {
     const vistos = new Set();
     for(const r of Mio.todos('gastos')){
       if(r.id === this.HDR) continue; vistos.add(r.id);
-      if(r.tipo === 'gx-c'){ if(this._ct.get(r.id) === r.ct) continue; try{ this._cache.set(r.id, await this._dec(r)); this._ct.set(r.id, r.ct); }catch(e){ /* de otra clave: se deja */ } }
-      else if(r.tipo === 'gasto' || r.tipo === 'gastos-meta'){ const ya = this._cache.get(r.id); if(!ya || (r.cambiado || 0) >= (ya.cambiado || 0)) await this._poner(r.id, { ...r }); else await this._poner(r.id, ya); }
+      if(r.tipo === 'gx-c'){ if(this._ct.get(r.id) === r.ct) continue; try{ this._cache.set(r.id, await this._dec(r)); this._ct.set(r.id, r.ct); (this._noLeidas || (this._noLeidas = new Set())).delete(r.id); }catch(e){ (this._noLeidas || (this._noLeidas = new Set())).add(r.id); /* de otra clave: se arregla en reparar() */ } }
+      else if(r.tipo === 'gasto' || r.tipo === 'gastos-meta' || r.tipo === 'gastos-tab'){ const ya = this._cache.get(r.id); if(!ya || (r.cambiado || 0) >= (ya.cambiado || 0)) await this._poner(r.id, { ...r }); else await this._poner(r.id, ya); }
     }
     for(const id of [...this._cache.keys()]) if(!vistos.has(id)){ this._cache.delete(id); this._ct.delete(id); }
+    for(const id of [...(this._noLeidas || [])]) if(!vistos.has(id)) this._noLeidas.delete(id);
+    if(await this.pasarTabs() && this.abierto()) this.pintarSiSePuede();
     for(const [id, f] of Object.entries(Mio.datos.fotos || {})){
       if(!f || f.de !== 'gastos') continue;
       if(f.ct){ if(this._fct.get(id) === f.ct) continue; try{ this._fotos.set(id, await this._dec(f)); this._fct.set(id, f.ct); }catch(e){} }
@@ -89,12 +121,87 @@ const Gastos = {
         const bx = document.createElement('button'); bx.className = 'btn-pri btn-ancho'; bx.textContent = '🔓 Abrir'; bx.style.marginTop = '10px'; $('#gxPErr', c).after(bx);
         const ir = async () => { const p = $('#gxPass', c).value; if(!p){ $('#gxPErr', c).textContent = 'Escribe la contraseña.'; return; }
           bx.disabled = true; $('#gxPErr', c).textContent = ''; const k = await this.probar(p, h); bx.disabled = false;
-          if(k) fin(k); else { $('#gxPErr', c).textContent = 'Contraseña incorrecta.'; $('#gxPass', c).select(); } };
+          if(k){ this._passRep = p; fin(k); } else { $('#gxPErr', c).textContent = 'Contraseña incorrecta.'; $('#gxPass', c).select(); } };
         bx.onclick = ir; $('#gxPass', c).onkeydown = e => { if(e.key === 'Enter') ir(); };
         setTimeout(() => $('#gxPass', c).focus(), 200);
       } });
     if(!clave) return false;
-    this.clave = clave; this._sal = h.sal; await this.sync(); this.pintarBoton(); return true;
+    this.clave = clave; this._sal = h.sal; await this.sync(); this.pintarBoton();
+    const pr = this._passRep; this._passRep = null; if(pr) setTimeout(() => this.reparar(pr), 600);
+    return true;
+  },
+  /* V20.15 · Reparar al abrir (no se borra nada):
+     1) notas cifradas con otra clave (de otro aparato): se prueban las claves de las copias con tu misma contraseña y se vuelven a cifrar con la buena;
+     2) notas cuya pestaña ha desaparecido: la pestaña vuelve, con su nombre sacado de las copias. */
+  huerfanas(){ const ts = new Set(this.tabs().map(t => t.id)); return [...new Set(this.todos().map(x => x.tab).filter(t => t && !ts.has(t)))]; },
+  async metasDeCopias(pass, claves){
+    const out = []; let cs = []; try{ cs = await Seguro.lista('tickets'); }catch(e){}
+    const clavePara = async h => { if(!h || !h.sal) return null; if(claves.has(h.sal)) return claves.get(h.sal); let k = null; try{ k = await this.probar(pass, h); }catch(e){} claves.set(h.sal, k); return k; };
+    for(const c of cs){
+      let d; try{ d = JSON.parse(c.datos); }catch(e){ continue; }
+      const gs = (d && d.gastos) || [], k = await clavePara(gs.find(x => x.id === this.HDR)), tabs = [];
+      for(const r of gs){
+        let x = r; if(r.tipo === 'gx-c'){ if(!k || !(r.id === 'gx__meta' || r.id.startsWith(this.TABP))) continue; try{ x = await this._dec(r, k); }catch(e){ continue; } }
+        if(x.tipo === 'gastos-meta') (x.tabs || []).forEach(t => tabs.push(t));
+        else if(x.tipo === 'gastos-tab') tabs.push({ id:x.tab, nombre:x.nombre, color:x.color });
+      }
+      out.push({ t:c.t || 0, tabs, gastos:gs, k });
+    }
+    return out.sort((a, b) => b.t - a.t);
+  },
+  async reparar(pass){
+    if(this._reparando || !this.clave) return; this._reparando = true;
+    try{
+      const noLeidas = [...(this._noLeidas || [])], hs = this.huerfanas();
+      if(!noLeidas.length && !hs.length) return;
+      const claves = new Map([[this._sal, this.clave]]), copias = await this.metasDeCopias(pass, claves);
+      let arregladas = 0;
+      for(const id of noLeidas){
+        const r = Mio.uno('gastos', id); if(!r || r.tipo !== 'gx-c' || this._cache.has(id)) continue;
+        for(const k of new Set(claves.values())){ if(!k || k === this.clave) continue;
+          try{ const d = await this._dec(r, k); await this._poner(id, d); this._noLeidas.delete(id); arregladas++; break; }catch(e){} }
+      }
+      const hs2 = this.huerfanas(), vuelven = [];
+      if(hs2.length){
+        const ts = [...this.tabs()];
+        for(const id of hs2){ let t = null; for(const c of copias){ t = c.tabs.find(x => x && x.id === id); if(t) break; }
+          ts.push({ id, nombre:(t && t.nombre) || 'Pestaña recuperada', ...(t && t.color ? { color:t.color } : {}) }); vuelven.push((t && t.nombre) || 'Pestaña recuperada'); }
+        await this.guardarTabs(ts);
+      }
+      if(arregladas || vuelven.length){
+        if(this.abierto()) this.pintarSiSePuede();
+        toast('🛟 ' + [vuelven.length ? 'Vuelve' + (vuelven.length > 1 ? 'n' : '') + ': ' + vuelven.map(n => '«' + n + '»').join(', ') : '', arregladas ? arregladas + (arregladas === 1 ? ' nota arreglada' : ' notas arregladas') : ''].filter(Boolean).join(' · '), null, null, 6000);
+      }
+      if(noLeidas.length - arregladas > 0 && typeof Aparatos !== 'undefined' && Aparatos.esAdmin()) console.warn('Gastos: notas que no se pueden leer', noLeidas.length - arregladas);
+    }catch(e){ console.warn('gastos reparar', e); }
+    finally{ this._reparando = false; }
+  },
+  /* V20.15 · Recuperar pestañas que estaban en las copias y ahora no están (con sus notas). No se borra nada. */
+  async recuperarTabs(){
+    const nom = lsGet('ph3-gx-nombre') || 'Gastos';
+    const pass = await popup({ tit:'🛟 Recuperar pestañas', html:`<p class="aj-ayuda" style="margin:0 0 6px">Busco en las copias de seguridad las pestañas que ya no están. Escribe la contraseña de ${esc(nom)}.</p>${this.campoPass('gxRP', 'Contraseña')}<div class="nube-error" id="gxRPErr"></div>`,
+      botones:[{ txt:'Cancelar', val:null }],
+      alAbrir:(c, fin) => { MisDatos.enlazarOjos(c); const b = document.createElement('button'); b.className = 'btn-pri btn-ancho'; b.textContent = '🔎 Buscar'; b.style.marginTop = '10px'; $('#gxRPErr', c).after(b);
+        const ir = async () => { const p = $('#gxRP', c).value; if(!p) return; b.disabled = true; const k = await this.probar(p); b.disabled = false; if(k) fin(p); else $('#gxRPErr', c).textContent = 'Contraseña incorrecta.'; };
+        b.onclick = ir; $('#gxRP', c).onkeydown = e => { if(e.key === 'Enter') ir(); }; setTimeout(() => $('#gxRP', c).focus(), 200); } });
+    if(!pass) return;
+    toast('🔎 Buscando en las copias…', null, null, 3000);
+    const claves = new Map([[this._sal, this.clave]]), copias = await this.metasDeCopias(pass, claves);
+    const ya = new Set(this.tabs().map(t => t.id)), vistas = new Map();
+    for(const c of copias) for(const t of c.tabs) if(t && t.id && !ya.has(t.id) && !vistas.has(t.id)) vistas.set(t.id, { t, c });
+    if(!vistas.size){ popAviso('🛟 Recuperar pestañas', 'En las copias no hay ninguna pestaña que no tengas ahora.'); return; }
+    const lista = [...vistas.values()];
+    const v = await popup({ tit:'🛟 Pestañas que no están', html:`<p class="aj-ayuda" style="margin:0 0 8px">Marca las que quieres que vuelvan (con sus notas de la copia). Lo que tienes ahora no se toca.</p>
+      ${lista.map(({ t, c }, i) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="checkbox" data-rt="${i}"><b>📑 ${esc(t.nombre || 'Pestaña')}</b><small style="opacity:.7">copia del ${new Date(c.t).toLocaleDateString()}</small></label>`).join('')}`,
+      botones:[{ txt:'Cancelar', val:null }, { txt:'🛟 Recuperar', cls:'btn-pri', val:c => $$('[data-rt]', c).filter(x => x.checked).map(x => +x.dataset.rt) }] });
+    const elegidas = v || []; if(!elegidas.length) return;
+    const ts = [...this.tabs()]; let notas = 0;
+    for(const i of elegidas){ const { t, c } = lista[i]; ts.push({ id:t.id, nombre:t.nombre || 'Pestaña', ...(t.color ? { color:t.color } : {}) });
+      for(const r of c.gastos){ if(r.id === this.HDR || r.id === 'gx__meta' || r.id.startsWith(this.TABP) || this._cache.has(r.id)) continue;
+        let x = r; if(r.tipo === 'gx-c'){ if(!c.k) continue; try{ x = await this._dec(r, c.k); }catch(e){ continue; } }
+        if(x.tipo === 'gasto' && x.tab === t.id){ await this._poner(x.id, x); notas++; } } }
+    await this.guardarTabs(ts); this.pintar();
+    toast('🛟 Recuperado: ' + elegidas.length + (elegidas.length === 1 ? ' pestaña' : ' pestañas') + (notas ? ' y ' + notas + (notas === 1 ? ' nota' : ' notas') : ''), null, null, 5000);
   },
   pideSiempre(){ return true; },   // V20.12: SIEMPRE se pide la contraseña al abrir (decisión de Elisabeth)
   /* ---------- V20.12 · La puerta: a Gastos no se entra NUNCA sin contraseña ---------- */
@@ -219,7 +326,7 @@ const Gastos = {
     const box = $('#gxTabs'), ia = ts.findIndex(t => t.id === a);
     box.style.setProperty('--tca', ia >= 0 ? this.colorTab(ts[ia], ia) : 'var(--line)');
     box.innerHTML = ts.map((t, i) => `<button class="gx-tab ${t.id === a ? 'on' : ''}" data-tab="${t.id}" style="--tc:${this.colorTab(t, i)};z-index:${t.id === a ? 50 : ts.length - i}">${esc(t.nombre)}${n(t.id) ? `<small>${n(t.id)}</small>` : ''}${t.id === a ? '<em>▾</em>' : ''}</button>`).join('')
-      + `<button class="gx-tab gx-tab-mas" data-tabnueva>＋ ${ts.length ? 'Pestaña' : 'Crear pestañas'}</button>` + (ts.length ? '<button class="gx-tab gx-tab-mas" data-tabcolores>🎨 Colores</button>' : '');
+      + `<button class="gx-tab gx-tab-mas" data-tabnueva>＋ ${ts.length ? 'Pestaña' : 'Crear pestañas'}</button>` + (ts.length ? '<button class="gx-tab gx-tab-mas" data-tabcolores>🎨 Colores</button>' : '') + '<button class="gx-tab gx-tab-mas" data-tabrecuperar>🛟 Recuperar</button>';
     const on = $('#gxTabs .gx-tab.on'); if(on && !this._tabVisto){ on.scrollIntoView({ inline:'center', block:'nearest' }); this._tabVisto = true; }
   },
   /* Mover pestañas: mantener pulsada un momento (se levanta), arrastrar y soltar. El orden se guarda.
@@ -249,7 +356,7 @@ const Gastos = {
       const ts = this.tabs(), nuevo = $$('.gx-tab[data-tab]', box).map(o => ts.find(t => t.id === o.dataset.tab)).filter(Boolean);
       if(nuevo.length === ts.length && nuevo.some((t, i) => t.id !== ts[i].id)){
         // cada pestaña conserva su color al cambiar de sitio
-        const m = this.meta(); m.tabs = nuevo.map(t => ({ ...t, color:this.colorTab(t, ts.indexOf(t)) })); await this._poner(m.id, m); toast('↔️ Pestaña movida. El orden queda guardado', null, null, 1300);
+        await this.guardarTabs(nuevo.map(t => ({ ...t, color:this.colorTab(t, ts.indexOf(t)) }))); toast('↔️ Pestaña movida. El orden queda guardado', null, null, 1300);
       }
       this.pintarTabs();
     };
@@ -284,9 +391,9 @@ const Gastos = {
       <div class="gx-tcols">${this.TAB_COLS.map(([c, n]) => `<button data-c="${c}" class="${c === act ? 'on' : ''}" style="--tc:${c}" title="${n}"><i></i><span>${n}</span></button>`).join('')}</div>
       <div class="mp-fila"><button class="mp-b" data-c="auto">Automático</button><button class="mp-b mp-pri" data-c="x">Listo</button></div>`);
     p.onclick = async e => { const b = e.target.closest('[data-c]'); if(!b) return; const c = b.dataset.c; cerrarPopMio(); if(c === 'x'){ if(volver) this.coloresTabs(); return; }
-      const m = this.meta(), t2 = [...(m.tabs || [])], j = t2.findIndex(x => x.id === id); if(j < 0) return;
+      const t2 = [...this.tabs()], j = t2.findIndex(x => x.id === id); if(j < 0) return;
       t2[j] = { ...t2[j] }; if(c === 'auto') delete t2[j].color; else t2[j].color = c;
-      m.tabs = t2; await this._poner(m.id, m); this.pintarTabs(); toast('🎨 Color cambiado', null, null, 1000); if(volver) this.coloresTabs(); };
+      await this.guardarTabs(t2); this.pintarTabs(); toast('🎨 Color cambiado', null, null, 1000); if(volver) this.coloresTabs(); };
   },
   pedirNombreTab(tit, val){
     return new Promise(ok => {
@@ -311,13 +418,13 @@ const Gastos = {
   async nuevaTab(){
     await this.guardarEdicion();
     const n = await this.pedirNombreTab('＋ Nueva pestaña', ''); if(!n) return;
-    const m = this.meta(), ts = [...(m.tabs || [])];
+    const ts = [...this.tabs()];
     if(n === '__12'){ for(const mes of MESES_C) if(!ts.some(t => norm(t.nombre) === norm(mes))) ts.push({ id:'tb_' + nuevoId('t'), nombre:mes });
-      m.tabs = ts; await this._poner(m.id, m);
+      await this.guardarTabs(ts);
       const hoy = ts.find(t => norm(t.nombre) === norm(MESES_C[new Date().getMonth()])); if(hoy) lsSet('ph3-gx-tab', hoy.id);
       this.pintar(); toast('📅 Pestañas de los 12 meses creadas'); return; }
     if(ts.some(t => norm(t.nombre) === norm(n))){ toast('Ya hay una pestaña «' + n + '»'); return; }
-    const t = { id:'tb_' + nuevoId('t'), nombre:n }; ts.push(t); m.tabs = ts; await this._poner(m.id, m);
+    const t = { id:'tb_' + nuevoId('t'), nombre:n }; ts.push(t); await this.guardarTabs(ts);
     lsSet('ph3-gx-tab', t.id); this._tabVisto = false; this.pintar(); toast('📑 Pestaña «' + n + '» creada');
   },
   async opcionesTab(id){
@@ -331,16 +438,16 @@ const Gastos = {
       <button class="mp-op" data-a="borrar"><span class="mp-ic">🗑️</span><span><b>Borrar la pestaña</b><small>${n ? 'Y sus ' + n + (n === 1 ? ' nota' : ' notas') : 'Está vacía'}</small></span></button>
       <div class="mp-fila"><button class="mp-b" data-a="x">Cerrar</button></div>`);
     p.onclick = async e => { const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a; cerrarPopMio();
-      const m = this.meta(), ts = [...(m.tabs || [])], i = ts.findIndex(x => x.id === id);
-      if(a === 'nom'){ const v = await this.pedirNombreTab('✏️ Nombre de la pestaña', t.nombre); if(v && v !== '__12'){ ts[i] = { ...ts[i], nombre:v }; m.tabs = ts; await this._poner(m.id, m); this.pintar(); } }
+      const ts = [...this.tabs()], i = ts.findIndex(x => x.id === id);
+      if(a === 'nom'){ const v = await this.pedirNombreTab('✏️ Nombre de la pestaña', t.nombre); if(v && v !== '__12'){ ts[i] = { ...ts[i], nombre:v }; await this.guardarTabs(ts); this.pintar(); } }
       else if(a === 'color') this.colorDeTab(id);
-      else if(a === 'izq' || a === 'der'){ const j = a === 'izq' ? i - 1 : i + 1; if(j < 0 || j >= ts.length) return; [ts[i], ts[j]] = [ts[j], ts[i]]; m.tabs = ts; await this._poner(m.id, m); this.pintar(); }
+      else if(a === 'izq' || a === 'der'){ const j = a === 'izq' ? i - 1 : i + 1; if(j < 0 || j >= ts.length) return; [ts[i], ts[j]] = [ts[j], ts[i]]; await this.guardarTabs(ts); this.pintar(); }
       else if(a === 'borrar'){
         if(!await confirmarMio('Borrar pestaña', n ? `¿Borrar la pestaña «${esc(t.nombre)}» y sus ${n} ${n === 1 ? 'nota' : 'notas'}?` : `¿Borrar la pestaña «${esc(t.nombre)}»?`, 'Borrar')) return;
         const notas = this.todos().filter(x => this.tabDe(x) === id), copiaTabs = [...ts];
         for(const x of notas) await this._quitar(x.id);
-        m.tabs = ts.filter(x => x.id !== id); await this._poner(m.id, m); this.pintar();
-        toast('🗑 Pestaña borrada', 'Deshacer', async () => { const m2 = this.meta(); m2.tabs = copiaTabs; await this._poner(m2.id, m2); for(const x of notas) await this._poner(x.id, x); lsSet('ph3-gx-tab', id); this.pintar(); toast('↩️ La pestaña vuelve a estar'); }, 6000);
+        await this.guardarTabs(ts.filter(x => x.id !== id)); this.pintar();
+        toast('🗑 Pestaña borrada', 'Deshacer', async () => { await this.guardarTabs(copiaTabs); for(const x of notas) await this._poner(x.id, x); lsSet('ph3-gx-tab', id); this.pintar(); toast('↩️ La pestaña vuelve a estar'); }, 6000);
         setTimeout(() => { notas.forEach(x => { if(!this.uno(x.id)) Mio.quitarFotos(x.fotos || []); }); }, 8000);
       } };
   },
@@ -658,7 +765,7 @@ const Gastos = {
   // V20.14: con el dedo en la pantalla no se redibuja la lista (si no, el gesto de deslizar se perdía y la nota «volvía»)
   pintarSiSePuede(){ if(this._dedo){ this._pintarLuego = true; return; } this.pintar(); },
   enlazarArrastre(c){
-    c.addEventListener('pointerdown', () => { this._dedo = true; }, true);
+    c.addEventListener('pointerdown', () => { this._dedo = true; this._dedoT = Date.now(); }, true);
     const soltar = () => { if(!this._dedo) return; this._dedo = false;
       if(this._pintarLuego){ this._pintarLuego = false; setTimeout(() => { if(this.abierto() && !this.editando && !this._ordenando && !this._dedo) this.pintar(); }, 400); } };
     document.addEventListener('pointerup', soltar, true); document.addEventListener('pointercancel', soltar, true);
@@ -702,7 +809,8 @@ const Gastos = {
     document.addEventListener('touchmove', e => { if(R) e.preventDefault(); }, { passive:false });
     c.addEventListener('contextmenu', e => { if(e.target.closest('.gx-cara') && !e.target.closest('.ed')) e.preventDefault(); });
     c.addEventListener('pointerdown', e => {
-      if(R || e.button > 0) return;
+      if(R){ if(e.pointerId !== R.pid) return; acabar(true); return; }
+      if(e.button > 0) return;
       // asa de una línea: se coge enseguida
       const asa = e.target.closest('.gx-lasa');
       if(asa){ e.preventDefault(); const row = asa.closest('.gx-lrow'); if(row && !this.lineaVacia(row)) empezar(row, 'linea', e.clientY, e.pointerId, asa); return; }
@@ -720,6 +828,13 @@ const Gastos = {
     });
     const fin = e => { if(D && e.pointerId === D.pid){ clearTimeout(D.t); D = null; } if(R && e.pointerId === R.pid) acabar(e.type !== 'pointercancel'); };
     document.addEventListener('pointerup', fin); document.addEventListener('pointercancel', fin);
+    // V20.15: si el botón del ratón ya no está pulsado, o la ventana pierde el foco, se suelta todo (antes la app se podía quedar «congelada»)
+    const soltarTodo = () => { if(D){ clearTimeout(D.t); D = null; } if(R){ const r = R; try{ (r.el && r.el.releasePointerCapture) && r.el.releasePointerCapture(r.pid); }catch(_){} acabar(false); } this._dedo = false; };
+    this._soltarTodo = soltarTodo;
+    document.addEventListener('pointermove', e => { if(R && e.pointerType === 'mouse' && e.buttons === 0) soltarTodo(); }, true);
+    window.addEventListener('blur', soltarTodo); window.addEventListener('pagehide', soltarTodo);
+    document.addEventListener('visibilitychange', () => { if(document.hidden) soltarTodo(); });
+    setInterval(() => { if(this._dedo && !R && !D && Date.now() - (this._dedoT || 0) > 8000){ this._dedo = false; if(this._pintarLuego){ this._pintarLuego = false; if(this.abierto() && !this.editando) this.pintar(); } } }, 3000);
     // después de soltar no cuenta como toque (no se abre la nota)
     c.addEventListener('click', e => { if(Date.now() - (this._sinClick || 0) < 350){ e.stopPropagation(); e.preventDefault(); } }, true);
   },
@@ -750,6 +865,7 @@ const Gastos = {
       else if(d.tab){ if(this._noClick) return; await this.guardarEdicion(); if(d.tab === this.tabActiva()) this.opcionesTab(d.tab); else { lsSet('ph3-gx-tab', d.tab); this.pintar(); } }
       else if('tabnueva' in d) this.nuevaTab();
       else if('tabcolores' in d) this.coloresTabs();
+      else if('tabrecuperar' in d) this.recuperarTabs();
       else if(d.quitarfoto) this.quitarFoto(id, d.quitarfoto);
       else if('listo' in d){ await this.guardarEdicion(); this.pintar(); }
     });
