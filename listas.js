@@ -199,7 +199,13 @@ const Listas = {
   async quitar(id){
     const [l, x] = this.item(id); if(!x) return;
     const i = l.items.indexOf(x); l.items.splice(i, 1); await this.guardar(l);
-    toast('🗑 «' + x.t + '» borrado', '↶ Deshacer', async () => { const l2 = this.datos.find(z => z.id === l.id); if(l2 && !l2.items.some(z => z.id === x.id)){ l2.items.splice(i, 0, x); await this.guardar(l2); } }, 7000, true);
+    this.avisoDeshacer('🗑 «' + x.t + '» borrado', async () => { const l2 = this.datos.find(z => z.id === l.id); if(l2 && !l2.items.some(z => z.id === x.id)){ l2.items.splice(i, 0, x); await this.guardar(l2); } }, 'Borrar ya');
+  },
+  // V20.19: aviso con «Deshacer» que dura 5 s, y un botón para quitarlo ya sin esperar
+  avisoDeshacer(txt, deshacer, txtYa){
+    toast(txt, '↶ Deshacer', deshacer, 5000, true, true);
+    const t = $('#toast'), ya = document.createElement('button'); ya.className = 'toast-ya'; ya.textContent = txtYa || 'Vale';
+    ya.onclick = () => { t.classList.remove('ver'); clearTimeout(_toastT); }; t.appendChild(ya);
   },
   async mover(id, dir){
     const l = this.lista(), pend = this.ordenados(l, false), i = pend.findIndex(x => x.id === id), j = i + dir;
@@ -377,7 +383,10 @@ const Listas = {
       if(!d.mov){if(!d.estaba) this.editar(d.item.dataset.id);return;}
       this._sinClick=Date.now(); const id=d.item.dataset.id, w=d.item.clientWidth;
       // Hacia la IZQUIERDA (V19.4): hasta el final = tachar y bajar a «Completado»; a medias = se queda abierto con «Tachar» y «Borrar»
-      if(d.dx < -Math.max(200, w*.72)){ this.verHechos=true; this.marcar(id); return; }
+      if(d.dx < -Math.max(200, w*.72)){ this.verHechos=true; const [, x0] = this.item(id), era = !!(x0 && x0.ok); this.marcar(id);
+        // V20.19: también aquí sale el aviso para deshacer, por si te has equivocado
+        if(x0) this.avisoDeshacer((era ? '↶ «' : '✓ «') + x0.t + (era ? '» vuelve a pendiente' : '» completado'), async () => { const [, x1] = this.item(id); if(x1 && !!x1.ok !== era) await this.marcar(id); }, 'Vale');
+        return; }
       if(d.dx < -35){ d.item.classList.add('a-der'); d.cara.style.transform=`translateX(-${ANCHO}px)`; return; }
       // Hacia la derecha: como antes
       if(d.dx > Math.max(180,w*.72)){this.accionDerecha(id);return;}

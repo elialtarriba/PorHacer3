@@ -1918,3 +1918,7 @@ body.pipeta-on #editor{visibility:hidden}
 .gx-tabsel{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 26px 0 10px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:800;max-width:170px}
 .gx-tabsel select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-size:15px;color:inherit;min-width:0;width:100%;text-overflow:ellipsis;padding:8px 0;outline:none}
 .gx-tabsel em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;pointer-events:none}
+/* V20.19 · aviso grande con «Deshacer» y «Borrar ya»: el texto arriba y los dos botones debajo, sin pisarse */
+.toast.toast-grande:has(.toast-ya){flex-wrap:wrap;row-gap:12px}
+.toast.toast-grande:has(.toast-ya) span{flex:1 1 100%;overflow-wrap:anywhere}
+.toast.toast-grande:has(.toast-ya) button{flex:1 1 0;margin-left:0}
