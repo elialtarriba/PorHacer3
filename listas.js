@@ -33,6 +33,7 @@ const Listas = {
   donde(){ return lsGet('ph3-donde-listas') === 'aparato' ? 'aparato' : 'nube'; },
   claveLs(){ return this.donde() === 'aparato' ? 'ph3-listas-aparato' : 'ph3-listas'; },
   lsGuardar(){ try{ localStorage.setItem(this.claveLs(), JSON.stringify({ datos:this.datos, fondos:this.fondos })); }catch(e){ toast('⚠️ No caben más imágenes de fondo en este aparato'); } },
+  espejo(){ try{ localStorage.setItem('ph3-listas-espejo-' + (this.uid || ''), JSON.stringify({ t:Date.now(), datos:this.datos })); }catch(e){} },
   lsCargar(){ this.datos = []; this.fondos = {}; try{ const x = JSON.parse(localStorage.getItem(this.claveLs()) || 'null'); if(x){ this.datos = x.datos || []; this.fondos = x.fondos || {}; } }catch(e){} },
   ref(n){ return Nube.db.collection('usuarios').doc(this.uid).collection(n); },
   vigilar(){
@@ -49,7 +50,7 @@ const Listas = {
     // Solo cuando contesta la nube se mira si hay que crear «Mis cosas» (si no, cada aparato creaba la suya).
     let revisado = false;
     this._subs.push(this.ref('listas').onSnapshot({ includeMetadataChanges:true }, async snap => {
-      this.datos = snap.docs.map(d => d.data()).sort((a, b) => (a.orden || 0) - (b.orden || 0));
+      this.datos = snap.docs.map(d => d.data()).sort((a, b) => (a.orden || 0) - (b.orden || 0)); if(!snap.metadata.fromCache || snap.docs.length) this.espejo();
       if(!revisado && !snap.metadata.fromCache){ revisado = true;
         if(subir && subir.datos && subir.datos.length && !localStorage.getItem('ph3-listas-subidas-' + u)){
           for(const l of subir.datos) if(!this.datos.some(x => x.id === l.id) && !this.datos.some(x => this.mismoNombre(x.nombre, l.nombre))) await this.ref('listas').doc(l.id).set(limpioFS(l));
@@ -65,7 +66,10 @@ const Listas = {
   },
   falloNube(e){
     console.warn('listas', e);
-    this.modo = 'local'; this._falloNube = true; this.lsCargar(); this.asegurar(); this.pintar();
+    this.modo = 'local'; this._falloNube = true; this.lsCargar();
+    // V20.18: si había una copia más reciente de lo de la nube, se sigue con esa (no vuelven las listas viejas)
+    try{ const e = JSON.parse(localStorage.getItem('ph3-listas-espejo-' + (this.uid || '')) || 'null'); if(e && (e.datos || []).length) this.datos = e.datos; }catch(_){}
+    this.asegurar(); this.pintar();
     // V20.9: al cerrar la sesión la nube contesta «sin permiso»: eso NO es un fallo de las reglas, no se avisa.
     // Solo se avisa si, pasado un momento, sigues dentro con la misma cuenta.
     const uid = this.uid;
@@ -98,20 +102,22 @@ const Listas = {
   nueva(nombre){ return { id:nuevoId('l'), nombre, orden:Date.now(), creada:Date.now(), tema:{ color:'app' }, modo:'manual', items:[] }; },
   async guardar(l){
     l.cambiada = Date.now();
-    if(this.modo === 'nube'){ try{ await this.ref('listas').doc(l.id).set(limpioFS(JSON.parse(JSON.stringify(l)))); }catch(e){ this.falloNube(e); } }
+    // V20.18: con la nube, lo que haces se ve AL MOMENTO; la nube lo recibe detrás (antes se esperaba a que contestara
+    // el servidor y, con internet lento, el punto no salía, no se borraba ni salía el aviso)
+    if(this.modo === 'nube'){ const id = l.id; this.ref('listas').doc(id).set(limpioFS(JSON.parse(JSON.stringify(l)))).catch(e => this.falloNube(e)); this.espejo(); }
     else this.lsGuardar();
     this.pintar();
   },
   async crear(nombre, silencio){
     const l = this.nueva(nombre);
-    if(this.modo === 'nube'){ try{ await this.ref('listas').doc(l.id).set(limpioFS(l)); }catch(e){ this.falloNube(e); this.datos.push(l); this.lsGuardar(); } }
+    if(this.modo === 'nube'){ if(!this.datos.some(x => x.id === l.id)) this.datos.push(l); this.ref('listas').doc(l.id).set(limpioFS(l)).catch(e => { this.falloNube(e); if(!this.datos.some(x => x.id === l.id)) this.datos.push(l); this.lsGuardar(); }); this.espejo(); }
     else { this.datos.push(l); this.lsGuardar(); }
     this.actual = l.id; lsSet('ph3-lista', l.id); this.pintar();
     if(!silencio) toast('📝 Lista «' + nombre + '» creada');
     return l;
   },
   async borrar(l, silencio){
-    if(this.modo === 'nube'){ try{ await this.ref('listas').doc(l.id).delete(); await this.ref('fondos').doc(l.id).delete().catch(() => {}); }catch(e){ this.falloNube(e); } }
+    if(this.modo === 'nube'){ this.ref('listas').doc(l.id).delete().catch(e => this.falloNube(e)); this.ref('fondos').doc(l.id).delete().catch(() => {}); }
     this.datos = this.datos.filter(x => x.id !== l.id); delete this.fondos[l.id];
     if(this.modo !== 'nube'){ if(!this.datos.length) this.datos.push(this.nueva('Mis cosas')); this.lsGuardar(); }
     else if(!this.datos.length && !silencio) await this.crear('Mis cosas', true);     // siempre queda una lista

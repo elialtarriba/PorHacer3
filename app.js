@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.17';
+const VERSION = 'V20.18';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1483,9 +1483,9 @@ function iniciarOrdenEtiquetas(){
   let ult = Date.now();
   setInterval(() => {
     const ahora = Date.now();
-    if(!document.hidden && ahora - ult > 6000) apuntar({ tipo:'parón de ' + Math.round((ahora - ult) / 1000) + ' s', cuando:ult, en:donde() });
+    if(!document.hidden && ahora - ult > 9000) apuntar({ tipo:'parón de ' + Math.round((ahora - ult) / 1000) + ' s', cuando:ult, en:donde() });
     ult = ahora; poner(K, { t:ahora, en:donde(), bien:false });
-  }, 1000);
+  }, 2000);
   addEventListener('pagehide', () => poner(K, { t:Date.now(), en:donde(), bien:true }));
   try{ new PerformanceObserver(l => { for(const e of l.getEntries()) if(e.duration > 3000) apuntar({ tipo:'tarea larga de ' + Math.round(e.duration / 1000) + ' s', cuando:Date.now(), en:donde() }); }).observe({ entryTypes:['longtask'] }); }catch(e){}
   setTimeout(() => { try{
