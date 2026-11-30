@@ -1,5 +1,5 @@
 // PorHacer3 · service worker: la app funciona sin conexión
-const CACHE = 'porhacer3-v210';
+const CACHE = 'porhacer3-v212';
 const ARCHIVOS = [
   './', './index.html', './manifest.json', './estilos.css?v=209', './estilos3.css?v=209',
   './i18n.js?v=209', './iconos.js?v=209', './iconos-home.js?v=209', './mio.js?v=209', './agenda.js?v=209', './tickets.js?v=209', './gastos.js?v=209', './guardar.js?v=209', './aparatos.js?v=209', './pdfvisor.js?v=209', './sitios.js?v=209', './grabar.js?v=209', './estudio.js?v=209', './escribir.js?v=209', './celdas.js?v=209', './documentos.js?v=209', './edicion.js?v=209', './portada.js?v=209', './temas.js?v=209', './db.js?v=209', './firebase-config.js?v=209', './email-config.js?v=209', './nube.js?v=209',

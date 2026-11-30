@@ -194,7 +194,13 @@ const Mio = {
     } else {
       lsSet('ph3-donde-' + sec, sec === 'gastos' ? 'nube' : null); lsSet('ph3-nube-elegida-' + sec, '1');
       const nuevo = this.duenoDe(sec), subir = !!this.uid && !this.falla;
-      for(const d of docs){ await this.guardarAparato(nuevo, sec, d.id, d); if(subir) await this.ref(sec).doc(d.id).set(limpioFS(d)); }
+      // V20.16 · Gastos: al juntar, lo que en la nube es más nuevo se queda; y la contraseña (gx__cifra) de la nube manda
+      let yaNube = null;
+      if(subir && sec === 'gastos'){ try{ yaNube = new Map((await this.nubeDe(sec)).map(x => [x.id, x])); }catch(e){ yaNube = null; } }
+      for(const d of docs){
+        const n = yaNube && yaNube.get(d.id);
+        if(n && (d.id === 'gx__cifra' || (n.cambiado || 0) > (d.cambiado || 0))){ await this.guardarAparato(nuevo, sec, d.id, n); continue; }
+        await this.guardarAparato(nuevo, sec, d.id, d); if(subir) await this.ref(sec).doc(d.id).set(limpioFS(d)); }
       for(const id of idsF){ const f = this.datos.fotos[id]; await this.guardarAparato(nuevo, 'fotos', id, f); if(subir) await this.ref('fotos').doc(id).set(limpioFS(f)); }
       for(const d of docs) await this.guardarAparato('aparato', sec, d.id, null);
       for(const id of idsF) await this.guardarAparato('aparato', 'fotos', id, null);

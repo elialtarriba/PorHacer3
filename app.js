@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.15';
+const VERSION = 'V20.17';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1468,3 +1468,30 @@ function iniciarOrdenEtiquetas(){
   box.addEventListener('click',e=>{if(Date.now()<bloqueo || guardando){e.preventDefault();e.stopImmediatePropagation();}},true);
   box.addEventListener('contextmenu',e=>e.preventDefault());
 }
+
+/* V20.15 · Vigía: si la app se queda colgada, la próxima vez que se abre lo cuenta (solo a la administradora).
+   Apunta cada segundo «sigo viva» y qué pantalla está abierta; al cerrar bien, lo marca. Si no se cerró bien, o
+   hubo un parón largo, queda apuntado en ph3-cuelgues (últimos 10), con la pantalla y el aparato. */
+(() => {
+  const K = 'ph3-latido', L = 'ph3-cuelgues';
+  const leer = k => { try{ return JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ return null; } };
+  const poner = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+  const donde = () => { try{ return [...document.querySelectorAll('.abierto[id], .velo.abierto, .vista.activa[id]')].map(e => e.id || e.className.split(' ')[0]).slice(0, 4).join(' › ') || 'portada'; }catch(e){ return '?'; } };
+  const apuntar = c => { const l = leer(L) || []; l.unshift({ ...c, v:typeof VERSION !== 'undefined' ? VERSION : '', ua:navigator.userAgent.slice(0, 120), pant:screen.width + 'x' + screen.height }); poner(L, l.slice(0, 10)); };
+  const ant = leer(K);
+  if(ant && !ant.bien && ant.t && Date.now() - ant.t < 7 * 864e5) apuntar({ tipo:'no se cerró bien (¿colgada?)', cuando:ant.t, en:ant.en });
+  let ult = Date.now();
+  setInterval(() => {
+    const ahora = Date.now();
+    if(!document.hidden && ahora - ult > 6000) apuntar({ tipo:'parón de ' + Math.round((ahora - ult) / 1000) + ' s', cuando:ult, en:donde() });
+    ult = ahora; poner(K, { t:ahora, en:donde(), bien:false });
+  }, 1000);
+  addEventListener('pagehide', () => poner(K, { t:Date.now(), en:donde(), bien:true }));
+  try{ new PerformanceObserver(l => { for(const e of l.getEntries()) if(e.duration > 3000) apuntar({ tipo:'tarea larga de ' + Math.round(e.duration / 1000) + ' s', cuando:Date.now(), en:donde() }); }).observe({ entryTypes:['longtask'] }); }catch(e){}
+  setTimeout(() => { try{
+    const l = leer(L) || [], visto = +(localStorage.getItem('ph3-cuelgues-visto') || 0), nuevos = l.filter(c => (c.cuando || 0) > visto);
+    if(nuevos.length && typeof Aparatos !== 'undefined' && Aparatos.esAdmin()){
+      localStorage.setItem('ph3-cuelgues-visto', String(Date.now()));
+      toast('⚠️ La última vez la app se quedó colgada en: ' + (nuevos[0].en || '?') + '. Está apuntado en Mis aparatos.', null, null, 7000);
+    } }catch(e){} }, 8000);
+})();

@@ -192,6 +192,9 @@ const Ajustes = {
         'Los móviles, tabletas y ordenadores donde está abierta <b>tu cuenta</b>. 🟢 <b>Conectado</b>: la app está abierta ahora. 🟡 la usaron hace poco. ⚪ <b>Desconectado</b>. «Cerrar sesión» se hace en cuanto ese aparato se abra con internet. Si ves alguno que no es tuyo: ciérrale la sesión y cambia la contraseña en ☁️ Cuenta y nube.')
       + (adm ? this.tarjeta('👥 Quién usa la app', '<div id="apUsuarios"><p class="aj-ayuda">Cargando…</p></div>',
         'Las cuentas que han entrado en PorHacer3 (con la versión V20.4 o más nueva) y cuándo la usaron por última vez. Solo lo ves tú, como administradora.') : '')
+      + (adm ? this.tarjeta('🧊 Si la app se quedó colgada (este aparato)', (() => { let l = []; try{ l = JSON.parse(localStorage.getItem('ph3-cuelgues') || '[]'); }catch(e){}
+          return l.length ? '<div class="aj-ayuda">' + l.map(c => `• <b>${new Date(c.cuando || 0).toLocaleString()}</b> · ${esc(c.tipo || '')} · en <b>${esc(c.en || '?')}</b> · ${esc(c.v || '')} · pantalla ${esc(c.pant || '')}`).join('<br>') + '</div>' : '<p class="aj-ayuda">Nada apuntado: no se ha colgado.</p>'; })(),
+        'Cada vez que la app se queda parada o se cierra a la fuerza, aquí queda dónde estaba. Sirve para encontrar el fallo.') : '')
       + `<p class="aj-ayuda" style="margin:6px 4px">🔒 Este apartado solo lo ves tú (${esc(Aparatos.email())}). Las demás cuentas no lo tienen en el menú y la nube no les deja leer la lista.</p>`;
   },
   filaAparato(a, yo){
@@ -317,10 +320,10 @@ const Ajustes = {
     if(!nube.length || !aqui.length){ try{ await Seguro.instantanea(k, 'antes'); }catch(e){} return 'juntar'; }   // solo hay en un sitio: no hay nada que elegir
     const cifra = sec === 'gastos' && (nube.some(x => x.tipo === 'gastos-cifra') || aqui.some(x => x.tipo === 'gastos-cifra'));
     const v = await popup({ tit:'☁️ ' + capital(nom) + ' ya está en la nube', html:`<p>En la nube ya hay ${nom} de otro aparato (<b>${nN}</b>) y en este aparato hay <b>${nA}</b>. ¿Qué quieres que quede en la nube?</p>
-        ${cifra ? '' : '<button class="opcion" data-v="juntar">🔀 Juntar las dos <small class="ls-op-sub">no se borra nada; lo que es igual no se repite</small></button>'}
+        <button class="opcion" data-v="juntar">🔀 Juntar las dos <small class="ls-op-sub">no se borra nada; lo que es igual no se repite${cifra ? ' (con la misma contraseña)' : ''}</small></button>
         <button class="opcion" data-v="aqui">📱 La de este aparato <small class="ls-op-sub">sustituye lo que hay en la nube</small></button>
         <button class="opcion" data-v="nube">☁️ La de la nube <small class="ls-op-sub">lo de este aparato deja de verse aquí</small></button>
-        <p class="aj-ayuda" style="margin-top:10px">🛟 Antes de cambiar nada se guardan <b>las dos</b> en una copia (Copias de seguridad › 🕒 Ver y recuperar).${cifra ? ' Como tiene contraseña, no se pueden juntar: elige una.' : ''}</p>`,
+        <p class="aj-ayuda" style="margin-top:10px">🛟 Antes de cambiar nada se guardan <b>las dos</b> en una copia (Copias de seguridad › 🕒 Ver y recuperar).${cifra ? ' Al juntar vale la contraseña de la nube (la misma que usas en tus otros aparatos).' : ''}</p>`,
       botones:[{ txt:'Cancelar', val:null }], alAbrir:(c, fin) => $$('[data-v]', c).forEach(x => x.onclick = () => fin(x.dataset.v)) });
     if(!v) return null;
     try{ await Seguro.instantanea(k, 'antes'); await Seguro.guardarAntes(k, this.datosSeguro(sec, nube), nN); }
