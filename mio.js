@@ -555,11 +555,15 @@ async function pdfDeHtml(html, nombre, papel, op){   // V20: op.alTocar(clave) �
 
 // Ver un PDF antes de guardarlo: ocupa toda la pantalla, se pasa hacia abajo y con dos dedos se amplía.
 function verPdf(hojas, blob, nombre, op){
-  const v = document.createElement('div'); v.className = 'vpd';
-  v.innerHTML = `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>
+  const v = document.createElement('div'); v.className = 'vpd' + (op && op.imprimir ? ' vpd-impr' : '');
+  v.innerHTML = (op && op.imprimir
+    ? `<div class="vpd-top"><button class="vpd-b vpd-cancel" data-x>✕ Cancelar</button><b>A4</b><button class="vpd-b" data-g aria-label="Guardar en PDF">📤 PDF</button><button class="vpd-b vpd-g vpd-print" data-imp>🖨 Imprimir</button></div>`
+    : `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>`)
+    + `
     <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => op && op.zonas ? `<div class="vpd-hoja"><img src="${h}" alt="Hoja ${i + 1}" draggable="false">${op.zonas.filter(z => z.hoja === i).map(z => `<button class="vpd-toca" data-toca="${esc(z.k)}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%" aria-label="Ver"></button>`).join('')}</div>` : `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
-    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
+    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir ? 'Así saldrá en el papel. «🖨 Imprimir» y elige la impresora (si no sale, «📤 PDF» › Imprimir)' : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
   document.body.appendChild(v);
+  const zonaImp = prepararImpresion(hojas, nombre, op && op.horizontal);   // V20.20: listo para imprimir al momento
   const zona = $('.vpd-zona', v), hs = $('.vpd-hojas', v); let k = 1;
   // ampliar cambiando el ancho de las hojas: así se mueve con el dedo de forma normal (arriba, abajo y a los lados)
   const zoom = (nk, fx, fy) => {
@@ -576,20 +580,45 @@ function verPdf(hojas, blob, nombre, op){
   zona.addEventListener('pointerup', fuera); zona.addEventListener('pointercancel', fuera);
   zona.addEventListener('wheel', e => { if(!e.ctrlKey) return; e.preventDefault(); const r = zona.getBoundingClientRect(); zoom(k * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX - r.left, e.clientY - r.top); }, { passive:false });
   let ult = 0; zona.addEventListener('click', e => { const n = Date.now(); if(n - ult < 320){ const r = zona.getBoundingClientRect(); zoom(k > 1.5 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); ult = 0; } else ult = n; });
-  const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); };
+  const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); if(!document.body.classList.contains('imprimiendo-hojas')) zonaImp.quitar(); else zonaImp.quitarLuego = true; };
   const tecla = e => { if(e.key === 'Escape') cerrarV(); };
   document.addEventListener('keydown', tecla);
   v.addEventListener('click', async e => { const tz = e.target.closest('.vpd-toca'); if(tz && op && op.alTocar){ op.alTocar(tz.dataset.toca); return; }
     const b = e.target.closest('.vpd-b'); if(!b) return;
     if('x' in b.dataset) cerrarV();
     else if('mas' in b.dataset) zoom(k * 1.4); else if('menos' in b.dataset) zoom(k / 1.4);
-    else if('imp' in b.dataset) imprimirHojas(hojas, nombre);
+    else if('imp' in b.dataset) zonaImp.imprimir();
     else if('g' in b.dataset){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
         try{ await navigator.share({ files:[file], title:nombre }); toast('📄 PDF «' + nombre + '» listo'); }catch(err){ if(err.name !== 'AbortError') descargar(blob, nombre); }
       } else { descargar(blob, nombre); toast('📄 PDF «' + nombre + '» guardado'); }
     } });
+}
+/* V20.20 · Imprimir unas hojas (imágenes A4) desde la MISMA ventana de la app.
+   Antes se imprimía desde un marco escondido y, en el iPhone con la app en la pantalla de inicio, no salía nada.
+   Ahora las hojas se preparan al abrir la vista previa y, al tocar «🖨 Imprimir», se llama a imprimir al momento
+   (el iPhone, el iPad y el ordenador sacan su ventana de imprimir, donde se elige la impresora). */
+function prepararImpresion(hojas, nombre, horizontal){
+  let z = document.getElementById('zonaImprimir');
+  if(!z){ z = document.createElement('div'); z.id = 'zonaImprimir'; z.setAttribute('aria-hidden', 'true'); document.body.appendChild(z); }
+  z.innerHTML = hojas.map(h => `<img src="${h}" alt="">`).join('');
+  const hz = horizontal != null ? !!horizontal : false;
+  let st = document.getElementById('zonaImprimirPag'); if(!st){ st = document.createElement('style'); st.id = 'zonaImprimirPag'; document.head.appendChild(st); }
+  st.textContent = `@media print{@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}#zonaImprimir img{width:${hz ? '297mm' : '210mm'};height:${hz ? '210mm' : '297mm'}}}`;
+  const o = {
+    quitarLuego:false,
+    quitar(){ if(z.isConnected){ z.innerHTML = ''; } },
+    imprimir(){
+      const titulo = document.title; try{ document.title = nombre ? String(nombre).replace(/\.pdf$/i, '') : titulo; }catch(e){}
+      document.body.classList.add('imprimiendo-hojas');
+      const fin = () => { removeEventListener('afterprint', fin); document.body.classList.remove('imprimiendo-hojas'); document.title = titulo; if(o.quitarLuego) o.quitar(); };
+      addEventListener('afterprint', fin);
+      try{ window.print(); }catch(e){ fin(); toast('⚠️ No se ha podido imprimir: usa «📤 PDF» y luego Imprimir desde el PDF'); return; }
+      setTimeout(() => { if(!matchMedia('print').matches) fin(); }, 1500);
+    }
+  };
+  return o;
 }
 // Imprimir unas hojas (imágenes A4): una por página
 function imprimirHojas(hojas, nombre, horizontal){

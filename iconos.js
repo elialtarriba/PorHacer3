@@ -165,6 +165,14 @@ const ICO = {
     <circle cx="45" cy="44.5" r="2.4" fill="#fff"/>
   </svg>`,
 
+  // V20.20 · Bloc de notas (sin contraseña): libreta con espiral, líneas y un lápiz rojo
+  blocn: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="12" y="8" width="38" height="49" rx="8" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
+    <g fill="none" stroke="var(--dark)" stroke-width="3" stroke-linecap="round"><path d="M18 4.5v8M26 4.5v8M34 4.5v8M42 4.5v8"/></g>
+    <g stroke="var(--dark)" stroke-width="2.8" stroke-linecap="round" opacity=".55"><path d="M20 23h22M20 31h22M20 39h14"/></g>
+    <g transform="rotate(40 46 42)"><rect x="42" y="24" width="8.5" height="26" rx="2" fill="var(--accent)" stroke="#fff" stroke-width="2"/><path d="M42 50l4.25 7 4.25-7z" fill="var(--dark)" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g>
+  </svg>`,
+
   // Calendario: marco oscuro, anillas, cuadrícula con dos «hechos» y un punto rojo
   calendario: `<svg viewBox="0 0 64 64" aria-hidden="true">
     <rect x="8" y="12" width="48" height="45" rx="10" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>

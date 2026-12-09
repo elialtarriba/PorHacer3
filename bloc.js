@@ -47,6 +47,7 @@ const Bloc = {
     return { obj: JSON.parse(new TextDecoder().decode(pt)), clave, sal };
   },
   async guardar(){
+    if(this.libre) return this.guardarLibre();
     if(!this.clave) return;
     this.leerHoja();
     try{ await this.ponerPaq(JSON.stringify(await this.cifrar(this.datos, this.clave, this.sal))); }
@@ -82,6 +83,8 @@ const Bloc = {
 
   /* ---------- Abrir y cerrar ---------- */
   async abrir(){
+    if(this.libre && $('#bloc').classList.contains('abierto')) await this.cerrarBloc();
+    this.libre = false; this.modoLibre(false);
     if(!window.crypto || !crypto.subtle){ popAviso('Bloc de notas', 'Este navegador no permite cifrar. Ábrelo desde la dirección https de la app.'); return; }
     await this.leerPaq();
     if(!this.existe()){
@@ -105,15 +108,237 @@ const Bloc = {
   mostrar(){
     this.hoja = this.datos.activa && this.datos.hojas.some(h => h.id === this.datos.activa) ? this.datos.activa : this.datos.hojas[0].id;
     this.pintarTabs(); this.pintarHoja();
-    $('#blocEstado').textContent = '🔓 Abierto'; $('#blocEstado').classList.remove('ok');
+    $('#blocEstado').textContent = this.libre ? '✓ Guardado' : '🔓 Abierto'; $('#blocEstado').classList.toggle('ok', !!this.libre);
     abrir('bloc');
   },
   async cerrarBloc(){
+    if(this.libre){
+      clearTimeout(this._t); this.soltarFoto(); await this.guardar();
+      cerrar('bloc'); this.libre = false; this.datos = null; $('#blocHoja').innerHTML = ''; this.modoLibre(false);
+      if(typeof Portada !== 'undefined' && Portada.pintar) try{ Portada.pintar(); }catch(e){}
+      return;
+    }
     clearTimeout(this._t); this.soltarFoto(); await this.guardar();
     cerrar('bloc');
     this.clave = null; this.datos = null; this.sal = null;     // se vuelve a cerrar con candado
     $('#blocHoja').innerHTML = '';
     toast('🔒 Bloc cerrado con candado');
+  },
+
+  /* ================= V20.20 · BLOC DE NOTAS (sin contraseña) =================
+     Botón «📓 Bloc de notas» en la portada. Igual que el de las Notas secretas, pero sin contraseña y con varios
+     blocs: una lista para elegir cuál ver, «＋ Nuevo bloc», exportar e importar. Las pestañas se cambian de sitio
+     manteniendo pulsado (o arrastrando con el ratón). Se guarda en el aparato y, si quieres, en la nube
+     (Configuración › Guardar › Bloc de notas). Va en las copias de seguridad (apartado «Bloc de notas»). */
+  libre: false, libres: null,
+  async leerLibres(){
+    let v = await this._op('readonly', st => st.get('libres')).catch(() => null);
+    if(typeof v === 'string'){ try{ v = JSON.parse(v); }catch(e){ v = null; } }
+    if(!v || !Array.isArray(v.blocs)) v = { blocs:[], activo:null };
+    v.blocs = v.blocs.filter(b => b && b.id);
+    return v;
+  },
+  async escribirLibres(v, sinNube){
+    await this._op('readwrite', st => st.put(JSON.stringify(v), 'libres'));
+    lsSet('ph3-blocs-n', String(v.blocs.length));
+    try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+    if(!sinNube && typeof Guardar !== 'undefined' && Guardar.cambioBlocs) Guardar.cambioBlocs();
+  },
+  // lo llama Guardar cuando llega algo de la nube
+  async ponerLibresDeNube(v){
+    const abierto = this.libre && $('#bloc').classList.contains('abierto');
+    if(abierto){ this.leerHoja(); const a = v.blocs.find(b => b.id === (this.libres && this.libres.activo)), mio = this.blocActual();
+      if(a && mio && (a.cambiado || 0) > (mio.cambiado || 0) && JSON.stringify(a.datos) !== JSON.stringify(this.datos)){
+        if(!this._t && document.activeElement !== $('#blocHoja')){ this.datos = a.datos; this.hoja = null; v.activo = this.libres.activo; this.libres = v; await this.escribirLibres(v, true); this.mostrar(); this.pintarLibres(); toast('📓 El bloc se ha puesto al día con lo de otro aparato', null, null, 3000); return; }
+        toast('📓 Este bloc ha cambiado en otro aparato. Ciérralo y ábrelo para verlo', null, null, 5000);
+        const i = v.blocs.findIndex(b => b.id === a.id); if(i >= 0) v.blocs[i] = { ...mio };     // lo que tienes abierto no se pisa
+      }
+      v.activo = this.libres.activo; this.libres = v; this.pintarLibres();
+    }
+    await this.escribirLibres(v, true);
+  },
+  blocActual(){ const L = this.libres; if(!L) return null; return L.blocs.find(b => b.id === L.activo) || L.blocs[0] || null; },
+  nuevoBloc(nombre){
+    const L = this.libres, n = L.blocs.length;
+    const b = { id:nuevoId('bl'), nombre:nombre || ('Bloc ' + (n + 1)), datos:this.nuevo(), creado:Date.now(), cambiado:Date.now() };
+    b.datos.hojas[0].tab = this.COLORES_TAB[(n * 3 + 5) % this.COLORES_TAB.length][0];
+    L.blocs.push(b); L.activo = b.id; return b;
+  },
+  modoLibre(on){
+    const v = $('#bloc'); if(!v) return;
+    v.classList.toggle('libre', !!on);
+    const t = $('#blocTit'); if(t) t.textContent = on ? 'Bloc de notas' : 'Notas secretas';
+    const ic = $('#bloc .bloc-ico'); if(ic) ic.textContent = on ? '📓' : '📒';
+    $('#blocLibres').hidden = !on;
+    $('#blocX').setAttribute('aria-label', on ? 'Cerrar' : 'Cerrar con candado');
+  },
+  async abrirLibre(){
+    if(this.clave && !this.libre){   // si estaban abiertas las notas secretas, se guardan y se cierran con candado
+      clearTimeout(this._t); this.soltarFoto(); await this.guardar(); this.clave = null; this.datos = null; this.sal = null; cerrar('bloc');
+    }
+    this.libres = await this.leerLibres();
+    if(!this.libres.blocs.length){ this.nuevoBloc('Mi bloc'); await this.escribirLibres(this.libres); }
+    const b = this.blocActual(); this.libres.activo = b.id;
+    if(!b.datos || !Array.isArray(b.datos.hojas) || !b.datos.hojas.length) b.datos = this.nuevo();
+    this.libre = true; this.datos = b.datos; this.hoja = null;
+    this.modoLibre(true); this.pintarLibres(); this.mostrar();
+  },
+  pintarLibres(){
+    const L = this.libres, sel = $('#blocSel'); if(!L || !sel) return;
+    sel.innerHTML = L.blocs.map(b => `<option value="${esc(b.id)}" ${b.id === L.activo ? 'selected' : ''}>📓 ${esc(b.nombre || 'Bloc')} · ${(b.datos && b.datos.hojas || []).length} ${((b.datos && b.datos.hojas || []).length) === 1 ? 'hoja' : 'hojas'}</option>`).join('');
+  },
+  async guardarLibre(){
+    if(!this.libre || !this.libres) return;
+    this.leerHoja();
+    const b = this.blocActual(); if(b){ if(JSON.stringify(b.datos) !== JSON.stringify(this.datos) || b.datos !== this.datos){ b.datos = this.datos; b.cambiado = Date.now(); } }
+    try{ await this.escribirLibres(this.libres); }
+    catch(e){ console.warn(e); const x = $('#blocEstado'); if(x){ x.textContent = '⚠️ No se pudo guardar'; x.classList.remove('ok'); } toast('⚠️ No se ha podido guardar el bloc (¿aparato lleno?)'); return; }
+    clearTimeout(this._t); this._t = null;
+    const e = $('#blocEstado'); if(e){ e.textContent = '✓ Guardado'; e.classList.add('ok'); }
+    this.pintarLibres();
+  },
+  async cambiarBloc(id){
+    if(!this.libre || !this.libres) return;
+    clearTimeout(this._t); this.soltarFoto(); await this.guardarLibre();
+    const b = this.libres.blocs.find(x => x.id === id); if(!b) return;
+    this.libres.activo = id; if(!b.datos || !b.datos.hojas || !b.datos.hojas.length) b.datos = this.nuevo();
+    this.datos = b.datos; this.hoja = null; this.mostrar(); this.pintarLibres();
+    try{ await this.escribirLibres(this.libres, true); }catch(e){}
+  },
+  async crearBloc(){
+    const v = await popup({ tit:'📓 Nuevo bloc', html:'<label class="lbl">Nombre del bloc<input id="bnNom" maxlength="40" placeholder="Por ejemplo: Ideas, Recetas, Clase…"></label>',
+      botones:[{ txt:'Cancelar', val:null }, { txt:'＋ Crear', cls:'btn-pri', val:c => $('#bnNom', c).value.trim() || ' ' }],
+      alAbrir:c => setTimeout(() => $('#bnNom', c).focus(), 200) });
+    if(!v) return;
+    clearTimeout(this._t); this.soltarFoto(); await this.guardarLibre();
+    const b = this.nuevoBloc(v.trim() || null);
+    this.datos = b.datos; this.hoja = null; this.mostrar(); this.pintarLibres(); await this.escribirLibres(this.libres);
+    toast('📓 Bloc «' + b.nombre + '» creado');
+  },
+  async renombrarBloc(){
+    const b = this.blocActual(); if(!b) return;
+    const v = await popup({ tit:'✏️ Nombre del bloc', html:`<label class="lbl">Nombre<input id="bnNom" maxlength="40" value="${esc(b.nombre || '')}"></label>`,
+      botones:[{ txt:'Cancelar', val:null }, { txt:'Guardar', cls:'btn-pri', val:c => $('#bnNom', c).value.trim() }] });
+    if(!v) return; b.nombre = v; b.cambiado = Date.now(); await this.guardarLibre(); this.pintarLibres();
+  },
+  async borrarBloc(){
+    const b = this.blocActual(); if(!b) return;
+    if(!await popConfirmar('¿Borrar el bloc «' + (b.nombre || 'Bloc') + '»?', 'Se borrarán sus ' + b.datos.hojas.length + ' hojas. Antes se guarda una copia automática (Configuración › Copias › 🕒 Ver y recuperar › Bloc de notas).', 'Borrar')) return;
+    try{ if(typeof Seguro !== 'undefined') await Seguro.instantanea('blocs', 'antes'); }catch(e){}
+    clearTimeout(this._t); this._t = null;
+    this.libres.blocs = this.libres.blocs.filter(x => x.id !== b.id);
+    if(!this.libres.blocs.length) this.nuevoBloc('Mi bloc');
+    this.libres.activo = this.libres.blocs[0].id; this.datos = this.libres.blocs[0].datos; this.hoja = null;
+    await this.escribirLibres(this.libres); this.mostrar(); this.pintarLibres(); toast('🗑 Bloc borrado');
+  },
+  async exportarLibres(todos){
+    await this.guardarLibre();
+    const L = this.libres, b = this.blocActual(), blocs = todos ? L.blocs : [b];
+    const c = { app:'PorHacer-blocs', v:1, fecha:new Date().toISOString(), blocs };
+    const limpio = s => String(s || '').replace(/[^\wáéíóúñçàèòïü -]/gi, '').trim().replace(/\s+/g, '_').slice(0, 30);
+    const nom = 'PorHacer_BlocNotas_' + (todos ? 'Todos' : (limpio(b.nombre) || 'Bloc')) + '_' + iso(new Date()) + '.json';
+    const blob = new Blob([JSON.stringify(c)], { type:'application/json' });
+    if(typeof Seguro !== 'undefined' && Seguro.guardarArchivo) Seguro.guardarArchivo(blob, nom); else descargar(blob, nom);
+  },
+  // junta blocs de una copia con los que hay: nada se repite (mismo bloc y mismo contenido = no entra otra vez)
+  juntarBlocs(L, blocs, modo){
+    let n = 0;
+    if(modo === 'cambiar'){ L.blocs = blocs.map(b => ({ ...b })); if(!L.blocs.some(b => b.id === L.activo)) L.activo = L.blocs[0] && L.blocs[0].id; return L.blocs.length; }
+    for(const b of blocs){
+      if(!b || !b.datos) continue;
+      const ya = L.blocs.find(x => x.id === b.id);
+      if(!ya){ L.blocs.push({ ...b, id:b.id || nuevoId('bl') }); n++; continue; }
+      if(JSON.stringify(ya.datos) === JSON.stringify(b.datos)) continue;
+      // el mismo bloc con otras hojas: se añaden las hojas que no tiene (y las que cambiaron, como copia)
+      const hojas = ya.datos.hojas;
+      for(const h of b.datos.hojas || []){
+        const igual = hojas.find(x => x.id === h.id);
+        if(!igual){ hojas.push({ ...h }); n++; }
+        else if(igual.html !== h.html || igual.nombre !== h.nombre){ if(!hojas.some(x => x.html === h.html && x.nombre === h.nombre + ' (copia)')){ hojas.push({ ...h, id:nuevoId('h'), nombre:(h.nombre || 'Hoja') + ' (copia)' }); n++; } }
+      }
+      ya.cambiado = Date.now();
+    }
+    return n;
+  },
+  async importarLibres(){
+    const f = await new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => ok(i.files[0] || null); i.click(); });
+    if(!f) return;
+    let c = null; try{ c = JSON.parse(await f.text()); }catch(e){}
+    if(c && c.app === 'PorHacer3' && c.secciones && c.secciones.blocs) c = c.secciones.blocs.libres ? { blocs:c.secciones.blocs.libres.blocs } : null;   // también de una copia de seguridad
+    if(!c || !Array.isArray(c.blocs)){ popAviso('Importar', c && c.app === 'PorHacer-bloc' ? 'Ese archivo es una copia de las Notas secretas (con contraseña). Impórtala desde las Notas secretas.' : 'Ese archivo no es una copia del Bloc de notas.'); return; }
+    await this.guardarLibre();
+    const n = this.juntarBlocs(this.libres, c.blocs, 'juntar');
+    await this.escribirLibres(this.libres);
+    const b = this.blocActual(); this.datos = b.datos; this.hoja = null; this.mostrar(); this.pintarLibres();
+    toast(n ? '📥 Importado: ' + n + (n === 1 ? ' cosa nueva' : ' cosas nuevas') + ' (nada se repite)' : '📥 Ya tenías todo lo de esa copia: no se ha repetido nada', null, null, 4000);
+  },
+  async menuLibre(){
+    const b = this.blocActual();
+    const v = await popup({ tit:'📓 ' + (b ? b.nombre : 'Bloc de notas'), html:`<button class="opcion" data-v="hoja">📄 Nombre y colores de esta hoja</button>
+        <button class="opcion" data-v="nom">✏️ Cambiar el nombre del bloc</button>
+        <button class="opcion" data-v="nuevo">＋ Nuevo bloc</button>
+        <button class="opcion" data-v="imp-hoja">🖨 Imprimir o 📄 guardar en PDF</button>
+        <button class="opcion" data-v="exp">💾 Exportar este bloc</button><button class="opcion" data-v="expT">💾 Exportar todos los blocs</button>
+        <button class="opcion" data-v="imp">📥 Importar un bloc</button>
+        <button class="opcion" data-v="borrar" style="color:#c4170f">🗑 Borrar este bloc</button>
+        <p class="aj-ayuda" style="margin-top:10px">Sin contraseña. Mantén pulsada una pestaña (o arrástrala con el ratón) para cambiarla de sitio. Dónde se guarda: Configuración › Guardar › 📓 Bloc de notas.</p>`,
+      botones:[{ txt:'Cerrar', val:null }], alAbrir:(c, fin) => $$('[data-v]', c).forEach(x => x.onclick = () => fin(x.dataset.v)) });
+    if(v === 'hoja') this.opcionesHoja();
+    if(v === 'nom') this.renombrarBloc();
+    if(v === 'nuevo') this.crearBloc();
+    if(v === 'imp-hoja') this.imprimir();
+    if(v === 'exp') this.exportarLibres(false);
+    if(v === 'expT') this.exportarLibres(true);
+    if(v === 'imp') this.importarLibres();
+    if(v === 'borrar') this.borrarBloc();
+  },
+
+  /* ---------- V20.20 · Cambiar las pestañas de sitio: mantener pulsado (dedo) o arrastrar (ratón) ---------- */
+  ordenPestanas(){
+    const B = $('#blocTabs'); if(!B || B._orden) return; B._orden = true;
+    let D = null;
+    const tabs = () => [...B.querySelectorAll('.bloc-tab[data-h]:not(.mas)')];
+    const empezar = () => { if(!D) return; D.on = true; D.b.classList.add('moviendo'); B.classList.add('arrastrando'); try{ navigator.vibrate && navigator.vibrate(15); }catch(_){} };
+    const situar = x => {
+      const r = B.getBoundingClientRect(); if(x < r.left + 30) B.scrollLeft -= 8; else if(x > r.right - 30) B.scrollLeft += 8;
+      const t = tabs().find(q => { if(q === D.b) return false; const k = q.getBoundingClientRect(); return x >= k.left && x <= k.right; });
+      if(t){ const k = t.getBoundingClientRect(); if(x < k.left + k.width / 2){ if(t.previousElementSibling !== D.b) B.insertBefore(D.b, t); } else if(t.nextElementSibling !== D.b) B.insertBefore(D.b, t.nextSibling); }
+    };
+    const fin = () => {
+      if(!D) return; clearTimeout(D.t); const d = D; D = null;
+      if(!d.on) return;
+      d.b.classList.remove('moviendo'); B.classList.remove('arrastrando'); this._sinClicTab = Date.now() + 400;
+      if(!this.datos) return;
+      const orden = tabs().map(t => t.dataset.h), antes = this.datos.hojas.map(h => h.id).join();
+      this.datos.hojas.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id));
+      if(this.datos.hojas.map(h => h.id).join() !== antes){ this.leerHoja(); this.guardarLuego(); toast('↔️ Hoja cambiada de sitio', null, null, 1200); }
+    };
+    // ratón o lápiz: arrastrar
+    B.addEventListener('pointerdown', e => {
+      if(e.pointerType === 'touch') return;
+      const b = e.target.closest('.bloc-tab[data-h]'); if(!b || b.classList.contains('mas') || e.button) return;
+      D = { b, x:e.clientX, y:e.clientY, id:e.pointerId, on:false };
+    });
+    B.addEventListener('pointermove', e => {
+      if(!D || e.pointerId !== D.id) return;
+      if(!D.on){ if(Math.abs(e.clientX - D.x) < 6) return; empezar(); try{ B.setPointerCapture(e.pointerId); }catch(_){} }
+      e.preventDefault(); situar(e.clientX);
+    });
+    B.addEventListener('pointerup', e => { if(e.pointerType !== 'touch') fin(); });
+    B.addEventListener('pointercancel', e => { if(e.pointerType !== 'touch') fin(); });
+    // dedo: mantener pulsada la pestaña un momento y luego arrastrarla (moverse antes = desplazar la fila)
+    B.addEventListener('touchstart', e => {
+      const b = e.target.closest('.bloc-tab[data-h]'); if(!b || b.classList.contains('mas') || e.touches.length > 1) return;
+      const t = e.touches[0]; D = { b, x:t.clientX, y:t.clientY, on:false, dedo:true }; D.t = setTimeout(empezar, 380);
+    }, { passive:true });
+    B.addEventListener('touchmove', e => {
+      if(!D || !D.dedo) return; const t = e.touches[0];
+      if(!D.on){ if(Math.abs(t.clientX - D.x) > 8 || Math.abs(t.clientY - D.y) > 8){ clearTimeout(D.t); D = null; } return; }
+      e.preventDefault(); situar(t.clientX);
+    }, { passive:false });
+    B.addEventListener('touchend', () => { if(D && D.dedo) fin(); });
+    B.addEventListener('touchcancel', () => { if(D && D.dedo) fin(); });
+    B.addEventListener('contextmenu', e => { if(D) e.preventDefault(); });
   },
 
   /* ---------- Hojas y pestañas ---------- */
@@ -225,24 +450,86 @@ const Bloc = {
     this.guardarLuego();
     toast('📷 ' + (files.length > 1 ? files.length + ' fotos puestas' : 'Foto puesta') + ' (' + tamTxt(peso) + '). Tócala para cambiar el tamaño');
   },
-  // Al tocar una foto: marco con un tirador para hacerla grande o pequeña
+  // Al tocar una foto: marco con un tirador para hacerla grande o pequeña.
+  // V20.20: la foto se puede MOVER (asa ✥: cógela y suéltala donde quieras del texto) y el texto la rodea:
+  // ◧ foto a la izquierda y texto a la derecha · ▣ foto sola en el centro · ◨ foto a la derecha y texto a la izquierda.
+  // Al lado de la foto caben tantas líneas como alta sea la foto.
   _sel: null,
+  alinear(im, al){
+    if(!im) return;
+    if(al === 'izq') im.removeAttribute('data-al'); else im.setAttribute('data-al', al);
+    this.colocarMarco(); this.pintarAlin(); this.guardarLuego();
+  },
+  pintarAlin(){ const m = $('#blocMarco'), im = this._sel; if(!m || !im) return; const al = im.getAttribute('data-al') || 'izq'; $$('.bm-al button', m).forEach(b => b.classList.toggle('on', b.dataset.al === al)); },
+  // dónde caería la foto si la sueltas en (x, y): un punto del texto (nunca dentro de otra foto)
+  puntoTexto(x, y){
+    const el = $('#blocHoja'); let r = null;
+    try{
+      if(document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+      else if(document.caretPositionFromPoint){ const p = document.caretPositionFromPoint(x, y); if(p){ r = document.createRange(); r.setStart(p.offsetNode, p.offset); r.collapse(true); } }
+    }catch(e){}
+    if(!r || !el.contains(r.startContainer)){
+      const h = el.getBoundingClientRect(); if(x < h.left || x > h.right || y < h.top || y > h.bottom) return null;
+      r = document.createRange(); r.selectNodeContents(el); r.collapse(y < h.top + 20);
+    }
+    const n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode;
+    if(n && n.closest && n.closest('img')){ const im = n.closest('img'); r = document.createRange(); r.setStartBefore(im); r.collapse(true); }
+    return r;
+  },
+  moverFoto(e){
+    const im = this._sel; if(!im) return;
+    e.preventDefault(); e.stopPropagation();
+    const asa = e.currentTarget; try{ asa.setPointerCapture(e.pointerId); }catch(_){}
+    const g = document.createElement('img'); g.src = im.src; g.className = 'bloc-fantasma';
+    const w = Math.min(160, im.getBoundingClientRect().width); g.style.width = w + 'px'; document.body.appendChild(g);
+    const raya = document.createElement('div'); raya.className = 'bloc-raya'; document.body.appendChild(raya);
+    im.classList.add('moviendo'); $('#blocMarco').classList.remove('on');
+    let ult = null;
+    const sit = ev => {
+      g.style.left = (ev.clientX - w / 2) + 'px'; g.style.top = (ev.clientY - 20) + 'px';
+      const r = this.puntoTexto(ev.clientX, ev.clientY); ult = r;
+      const c = r && (r.getClientRects()[0] || (r.startContainer.nodeType === 1 && r.startContainer.getBoundingClientRect && r.startContainer.getBoundingClientRect()));
+      if(c && c.height){ raya.style.display = 'block'; Object.assign(raya.style, { left:c.left + 'px', top:c.top + 'px', height:c.height + 'px' }); } else raya.style.display = 'none';
+      // cerca del borde de arriba o de abajo, la hoja se mueve sola
+      const h = $('#blocHoja').getBoundingClientRect(); if(ev.clientY < h.top + 30) $('#blocHoja').scrollTop -= 12; else if(ev.clientY > h.bottom - 30) $('#blocHoja').scrollTop += 12;
+    };
+    sit(e);
+    const mueve = ev => { ev.preventDefault(); sit(ev); };
+    const fin = ev => {
+      asa.removeEventListener('pointermove', mueve); asa.removeEventListener('pointerup', fin); asa.removeEventListener('pointercancel', fin);
+      g.remove(); raya.remove(); im.classList.remove('moviendo');
+      if(ev.type === 'pointerup' && ult && !im.contains(ult.startContainer)){
+        // si la soltaste más a la derecha o más a la izquierda, el texto la rodea por el otro lado
+        const h = $('#blocHoja').getBoundingClientRect(), fx = (ev.clientX - h.left) / (h.width || 1), al = im.getAttribute('data-al') || 'izq';
+        if(al !== 'centro' && al !== 'linea'){ if(fx > 0.62) im.setAttribute('data-al', 'der'); else if(fx < 0.38) im.removeAttribute('data-al'); }
+        const sig = im.nextSibling; if(sig && sig.nodeType === 3 && sig.nodeValue === ' ') sig.remove();   // el espacio que se puso con la foto
+        ult.insertNode(im);
+        this.guardarLuego(); toast('↔️ Foto movida', null, null, 1200);
+      }
+      this.elegirFoto(im);
+    };
+    asa.addEventListener('pointermove', mueve); asa.addEventListener('pointerup', fin); asa.addEventListener('pointercancel', fin);
+  },
   elegirFoto(im){
     this._sel = im;
     let m = $('#blocMarco');
     if(!m){
       m = document.createElement('div'); m.id = 'blocMarco';
-      m.innerHTML = '<span class="bm-tam"></span><button type="button" class="bm-quitar" title="Quitar la foto">🗑</button><span class="bm-asa" title="Arrastra para cambiar el tamaño"></span>';
+      m.innerHTML = '<span class="bm-tam"></span><button type="button" class="bm-quitar" title="Quitar la foto">🗑</button><span class="bm-asa" title="Arrastra para cambiar el tamaño"></span>'
+        + '<span class="bm-mover" title="Mantén y arrastra para mover la foto">✥</span>'
+        + '<span class="bm-al"><button type="button" data-al="izq" title="Foto a la izquierda, texto a la derecha">◧</button><button type="button" data-al="centro" title="Foto sola, en el centro">▣</button><button type="button" data-al="der" title="Foto a la derecha, texto a la izquierda">◨</button></span>';
       $('#blocPapel').appendChild(m);
       const asa = $('.bm-asa', m); let D = null;
-      asa.addEventListener('pointerdown', e => { if(!this._sel) return; e.preventDefault(); e.stopPropagation(); try{ asa.setPointerCapture(e.pointerId); }catch(_){} D = { x:e.clientX, w:this._sel.getBoundingClientRect().width, max:$('#blocHoja').clientWidth - 34 }; });
+      asa.addEventListener('pointerdown', e => { if(!this._sel) return; e.preventDefault(); e.stopPropagation(); try{ asa.setPointerCapture(e.pointerId); }catch(_){} D = { x:e.clientX, w:this._sel.getBoundingClientRect().width, max:$('#blocHoja').clientWidth - 34, der:this._sel.getAttribute('data-al') === 'der' }; });
       asa.addEventListener('pointermove', e => { if(!D || !this._sel) return; const w = Math.round(Math.max(50, Math.min(D.max, D.w + e.clientX - D.x))); this._sel.style.width = w + 'px'; this.colocarMarco(); });
       const fin = () => { if(!D) return; D = null; this.guardarLuego(); };
       asa.addEventListener('pointerup', fin); asa.addEventListener('pointercancel', fin);
-      $('.bm-quitar', m).addEventListener('mousedown', e => e.preventDefault());
+      $('.bm-mover', m).addEventListener('pointerdown', e => this.moverFoto(e));
+      $$('button', m).forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
+      $('.bm-al', m).addEventListener('click', e => { const b = e.target.closest('[data-al]'); if(b && this._sel) this.alinear(this._sel, b.dataset.al); });
       $('.bm-quitar', m).onclick = () => { if(this._sel){ this._sel.remove(); this.soltarFoto(); this.guardarLuego(); toast('🗑 Foto quitada'); } };
     }
-    m.classList.add('on'); this.colocarMarco();
+    m.classList.add('on'); this.colocarMarco(); this.pintarAlin();
   },
   colocarMarco(){
     const m = $('#blocMarco'), im = this._sel; if(!m || !im || !im.isConnected){ this.soltarFoto(); return; }
@@ -367,6 +654,7 @@ const Bloc = {
     finally{ z.remove(); }
   },
   async menu(){
+    if(this.libre) return this.menuLibre();
     const v = await popup({ tit:'🔒 Bloc de notas', html:`<button class="opcion" data-v="hoja">📄 Nombre y colores de esta hoja</button>
         <button class="opcion" data-v="imp-hoja">🖨 Imprimir o 📄 guardar en PDF</button>
         <button class="opcion" data-v="exp">💾 Exportar una copia</button><button class="opcion" data-v="imp">📥 Importar una copia</button>
@@ -463,7 +751,9 @@ const Bloc = {
 
     $('#blocX').onclick = () => this.cerrarBloc();
     $('#blocMenu').onclick = () => this.menu();
+    this.ordenPestanas();
     $('#blocTabs').addEventListener('click', e => {
+      if(Date.now() < (this._sinClicTab || 0)){ e.preventDefault(); e.stopPropagation(); return; }
       const b = e.target.closest('[data-h]'); if(!b) return;
       if(b.dataset.h === '+') this.nuevaHoja();
       else if(b.dataset.h === this.hoja) this.opcionesHoja();      // tocar la pestaña activa = sus opciones
@@ -473,6 +763,8 @@ const Bloc = {
     $('#blocBarra').addEventListener('mousedown', e => { if(e.target.closest('button')) e.preventDefault(); });
     document.addEventListener('pointerdown', e => { if(!e.target.closest('#blocTamMenu, #blocBarra [data-a=n]')) this.cerrarMenuTam(); });
     this.pintarTam();
+    $('#blocSel').onchange = e => this.cambiarBloc(e.target.value);
+    $('#blocNuevoB').onclick = () => this.crearBloc();
     $('#blocGuardar').onclick = async () => { clearTimeout(this._t); await this.guardar(); toast('💾 Bloc guardado'); };
     // pasar de hoja deslizando el dedo
     deslizarPaginas($('#blocHoja'), { soloDedo:true,
@@ -516,6 +808,6 @@ const Bloc = {
     // pegar: solo el texto, sin formatos raros
     el.addEventListener('paste', e => { e.preventDefault(); const cd = e.clipboardData || window.clipboardData; const fs = cd.files && cd.files.length ? cd.files : null; if(fs){ this.guardarRango(); this.ponerFotos(fs); return; } document.execCommand('insertText', false, cd.getData('text/plain')); });
     // al salir de la app con el bloc abierto, se guarda
-    document.addEventListener('visibilitychange', () => { if(document.hidden && this.clave) this.guardar(); });
+    document.addEventListener('visibilitychange', () => { if(document.hidden && (this.clave || this.libre)) this.guardar(); });
   }
 };

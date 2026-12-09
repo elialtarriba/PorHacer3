@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.19';
+const VERSION = 'V20.20';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -642,11 +642,14 @@ function iniciarArrastre(){
     else if(st.hueco.parentNode !== lista || st.hueco.nextElementSibling && st.hueco.nextElementSibling.classList.contains('tarjeta')) lista.appendChild(st.hueco);
   };
   const mover = (x, y) => {
-    st.x = x; st.y = y;
+    st.x = x; st.y = y; App.tocando = Date.now();   // V20.20: mientras arrastras (también con el ratón) el tablero no se redibuja debajo (máx. 4 s quieto)
     st.ghost.style.left = (x - st.offX)+'px'; st.ghost.style.top = (y - st.offY)+'px';
   };
   const soltar = async () => {
     cancelAnimationFrame(bucle);
+    // V20.20: si justo antes de soltar se ha redibujado el tablero, el hueco se vuelve a poner donde está el puntero
+    if(st && st.hueco && !st.hueco.isConnected){ try{ situar(); }catch(e){} }
+    App.tocando = 0;
     const yo = st; st = null;
     const { card, hueco, ghost } = yo;
     ghost.remove(); tab.style.scrollSnapType = ''; document.body.style.userSelect = '';
@@ -669,12 +672,17 @@ function iniciarArrastre(){
         toast('Movida a «'+colDe(nueva).nombre+'»');
       }
       pintarTodo();
-      try{ for(const x of cambiadas) await guardarTarea(x); }catch(e){ console.warn(e); }
+      // V20.20: la tarea movida va la primera y todas se guardan de una vez (antes, una detrás de otra: mientras se
+      // guardaban las demás, la nube podía volver a pintar la tarjeta en su columna de antes y había que repetirlo)
+      cambiadas.sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
+      const ahora = Date.now(); cambiadas.forEach(x => { x.actualizada = ahora; });
+      try{ await DB.ponerVarios('tareas', cambiadas.map(limpiaTarea)); }
+      catch(e){ console.warn(e); try{ for(const x of cambiadas) await guardarTarea(x); }catch(e2){ console.warn(e2); } }
     }
     pintarTodo();
   };
   const cancelar = () => {
-    if(!st) return; clearTimeout(st.timer);
+    if(!st) return; clearTimeout(st.timer); App.tocando = 0;
     const yo = st; st = null;
     if(yo.activo){ cancelAnimationFrame(bucle); yo.ghost && yo.ghost.remove(); yo.hueco && yo.hueco.remove(); yo.card.style.display=''; tab.style.scrollSnapType=''; document.body.style.userSelect=''; }
     limpiarRestos(); pintarTodo();
@@ -1094,7 +1102,7 @@ async function enviarRecordatorio(){
 /* Añadir al calendario del móvil (.ics) */
 function descargar(blob, nombre){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
-  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);   // V20.20: 60 s (con 2 s, Safari a veces no llegaba a guardarlo)
 }
 function exportarIcs(t0){
   const t = (t0 && t0.id) ? t0 : leerEditor();
@@ -1469,29 +1477,27 @@ function iniciarOrdenEtiquetas(){
   box.addEventListener('contextmenu',e=>e.preventDefault());
 }
 
-/* V20.15 · Vigía: si la app se queda colgada, la próxima vez que se abre lo cuenta (solo a la administradora).
-   Apunta cada segundo «sigo viva» y qué pantalla está abierta; al cerrar bien, lo marca. Si no se cerró bien, o
-   hubo un parón largo, queda apuntado en ph3-cuelgues (últimos 10), con la pantalla y el aparato. */
+/* V20.15 · Vigía: si la app se queda colgada de verdad, queda apuntado (solo lo ve la administradora, en Mis aparatos).
+   V20.20: ya NO sale ningún aviso al abrir la app. Antes salía «se quedó colgada» cada vez que el iPhone cerraba la app
+   por su cuenta (al pasar a segundo plano o al quitarla de la lista de apps): eso es normal y no es un cuelgue.
+   Ahora solo se apunta un parón de verdad: la app a la vista y sin responder más de 9 s seguidos. */
 (() => {
-  const K = 'ph3-latido', L = 'ph3-cuelgues';
+  const L = 'ph3-cuelgues';
   const leer = k => { try{ return JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ return null; } };
   const poner = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
   const donde = () => { try{ return [...document.querySelectorAll('.abierto[id], .velo.abierto, .vista.activa[id]')].map(e => e.id || e.className.split(' ')[0]).slice(0, 4).join(' › ') || 'portada'; }catch(e){ return '?'; } };
   const apuntar = c => { const l = leer(L) || []; l.unshift({ ...c, v:typeof VERSION !== 'undefined' ? VERSION : '', ua:navigator.userAgent.slice(0, 120), pant:screen.width + 'x' + screen.height }); poner(L, l.slice(0, 10)); };
-  const ant = leer(K);
-  if(ant && !ant.bien && ant.t && Date.now() - ant.t < 7 * 864e5) apuntar({ tipo:'no se cerró bien (¿colgada?)', cuando:ant.t, en:ant.en });
-  let ult = Date.now();
+  try{ localStorage.removeItem('ph3-latido'); }catch(e){}
+  // los «no se cerró bien» de antes no eran cuelgues: se quitan de la lista
+  try{ const l = leer(L); if(Array.isArray(l)){ const b = l.filter(c => c && !/no se cerró bien/.test(c.tipo || '')); if(b.length !== l.length) poner(L, b); } }catch(e){}
+  let ult = Date.now(), visto = Date.now();
+  // al volver de segundo plano se empieza a contar de nuevo (el iPhone para la app mientras no se ve)
+  document.addEventListener('visibilitychange', () => { ult = Date.now(); visto = Date.now(); });
+  addEventListener('pageshow', () => { ult = Date.now(); visto = Date.now(); });
+  addEventListener('focus', () => { ult = Date.now(); });
   setInterval(() => {
     const ahora = Date.now();
-    if(!document.hidden && ahora - ult > 9000) apuntar({ tipo:'parón de ' + Math.round((ahora - ult) / 1000) + ' s', cuando:ult, en:donde() });
-    ult = ahora; poner(K, { t:ahora, en:donde(), bien:false });
+    if(!document.hidden && ahora - ult > 9000 && ahora - visto > 15000) apuntar({ tipo:'parón de ' + Math.round((ahora - ult) / 1000) + ' s', cuando:ult, en:donde() });
+    ult = ahora;
   }, 2000);
-  addEventListener('pagehide', () => poner(K, { t:Date.now(), en:donde(), bien:true }));
-  try{ new PerformanceObserver(l => { for(const e of l.getEntries()) if(e.duration > 3000) apuntar({ tipo:'tarea larga de ' + Math.round(e.duration / 1000) + ' s', cuando:Date.now(), en:donde() }); }).observe({ entryTypes:['longtask'] }); }catch(e){}
-  setTimeout(() => { try{
-    const l = leer(L) || [], visto = +(localStorage.getItem('ph3-cuelgues-visto') || 0), nuevos = l.filter(c => (c.cuando || 0) > visto);
-    if(nuevos.length && typeof Aparatos !== 'undefined' && Aparatos.esAdmin()){
-      localStorage.setItem('ph3-cuelgues-visto', String(Date.now()));
-      toast('⚠️ La última vez la app se quedó colgada en: ' + (nuevos[0].en || '?') + '. Está apuntado en Mis aparatos.', null, null, 7000);
-    } }catch(e){} }, 8000);
 })();

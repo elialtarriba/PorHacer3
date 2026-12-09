@@ -49,8 +49,67 @@ const Escribir = {
      El texto sigue siendo uno solo; si un párrafo no cabe al final de una hoja, pasa entero a la siguiente
      (se le pone un margen «data-salto» que no se guarda). */
   PAG_G: 22, PAG_M: 30, PAG_MB: 34,
+  /* V20.20 · La hoja es un A4 DE VERDAD: 21 × 29,7 cm con letra de 12 y márgenes de 2,5 cm, igual que al imprimir
+     (en la pantalla 18 px = 12 pt, así que la hoja mide 893 px de ancho). Se ve entera, ajustada al ancho de la pantalla.
+     Con «🔍 Lupa» se hace más grande o más pequeña (dos dedos, ＋/－ o Ctrl + rueda); al quitar la lupa vuelve a verse entera. */
+  A4W: 893, A4WH: 1263, LAT: 106,
   horizontal(){ return this.orient === 'h'; },
-  medidas(){ const P = $('#esPapel'), W = P.clientWidth || 340; return { W, H:Math.round(W * (this.horizontal() ? 210 / 297 : 297 / 210)), G:this.PAG_G }; },
+  anchoA4(){ return this.horizontal() ? this.A4WH : this.A4W; },
+  medidas(){ const W = this.anchoA4(); return { W, H:Math.round(W * (this.horizontal() ? 210 / 297 : 297 / 210)), G:this.PAG_G }; },
+  // cuánto se ha encogido o ampliado un elemento en la pantalla (1 = tamaño real)
+  escalaDe(el){ if(!el || !el.offsetWidth) return 1; const r = el.getBoundingClientRect().width; return r ? r / el.offsetWidth : 1; },
+  k(){ return this._k || 1; },
+  ajustarVista(fx, fy){
+    const P = $('#esPapel'), Hj = $('#esHoja'), R = $('#esReglaH'); if(!P || !Hj || !this.activa()) return;
+    const W = this.anchoA4(), cs = getComputedStyle(Hj);
+    const disp = Math.max(120, Hj.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    const ajuste = Math.min(1, disp / W), viejo = this.k();   // en el ordenador, como mucho a tamaño real (como Word al 100 %)
+    // el punto que hay debajo de los dedos (o en el centro) se queda en su sitio al ampliar
+    const hr = Hj.getBoundingClientRect(); if(fx == null){ fx = hr.left + hr.width / 2; fy = hr.top + hr.height / 2; }
+    const pr0 = P.getBoundingClientRect(), px = (fx - pr0.left) / viejo, py = (fy - pr0.top) / viejo;
+    const k = this.lupa ? Math.max(0.25, Math.min(3, this._kLupa || ajuste)) : ajuste;
+    this._k = k;
+    P.style.width = W + 'px'; P.style.transformOrigin = '0 0'; P.style.transform = Math.abs(k - 1) < 0.001 ? '' : `scale(${k})`;
+    const alto = P.offsetHeight, sobra = Math.max(0, disp - W * k);
+    P.style.marginBottom = (alto * k - alto) + 'px'; P.style.marginRight = (W * k - W) + 'px'; P.style.marginLeft = (sobra / 2) + 'px';
+    if(R){ R.style.width = W + 'px'; R.style.transformOrigin = '0 0'; R.style.transform = P.style.transform; R.style.marginRight = P.style.marginRight; R.style.marginLeft = P.style.marginLeft;
+      R.style.marginBottom = (6 + 22 * k - 22) + 'px'; }
+    if(this.lupa && Math.abs(k - viejo) > 0.001){ const pr1 = P.getBoundingClientRect(); Hj.scrollLeft += pr1.left + px * k - fx; Hj.scrollTop += pr1.top + py * k - fy; }
+    Hj.classList.toggle('con-lupa', !!this.lupa);
+    const z = $('#esZoomN'); if(z) z.textContent = Math.round(k * 100 / (ajuste || 1)) + ' %';
+  },
+  ponerLupa(on){
+    this.lupa = !!on;
+    const b = $('#esLupa'); if(b) b.classList.toggle('on', this.lupa);
+    let z = $('#esZoom');
+    if(this.lupa && !z){ z = document.createElement('div'); z.id = 'esZoom'; z.className = 'es-zoom';
+      z.innerHTML = '<button type="button" data-z="-" aria-label="Más pequeña">－</button><span id="esZoomN"></span><button type="button" data-z="+" aria-label="Más grande">＋</button><button type="button" data-z="x" aria-label="Quitar la lupa">✕</button>';
+      $('#vEscribir').appendChild(z);
+      z.addEventListener('mousedown', e => e.preventDefault());
+      z.onclick = e => { const b2 = e.target.closest('[data-z]'); if(!b2) return; const v = b2.dataset.z;
+        if(v === 'x'){ this.ponerLupa(false); return; }
+        this._kLupa = Math.max(0.25, Math.min(3, this.k() * (v === '+' ? 1.25 : 0.8))); this.ajustarVista(); }; }
+    if(z) z.hidden = !this.lupa;
+    if(this.lupa){ if(!this._kLupa) this._kLupa = Math.max(0.25, this.k() * 2); toast('🔍 Lupa: abre o cierra dos dedos sobre la hoja (o ＋ / －). Vuelve a tocar 🔍 para ver la hoja entera', null, null, 4000); }
+    this.ajustarVista();
+  },
+  enlazarLupa(){
+    const Hj = $('#esHoja'); if(!Hj || Hj._lupa) return; Hj._lupa = true;
+    let P = null;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    Hj.addEventListener('touchstart', e => { if(!this.lupa || e.touches.length !== 2) return; P = { d0:dist(e.touches), k0:this.k() }; this._pellizcoLupa = true; }, { passive:true });
+    Hj.addEventListener('touchmove', e => {
+      if(!P || e.touches.length < 2) return; e.preventDefault();
+      const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2, cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      this._kLupa = Math.max(0.25, Math.min(3, P.k0 * dist(e.touches) / Math.max(10, P.d0))); this.ajustarVista(cx, cy);
+    }, { passive:false });
+    const fin = e => { if(P && (!e.touches || e.touches.length < 2)){ P = null; setTimeout(() => { this._pellizcoLupa = false; }, 250); } };
+    Hj.addEventListener('touchend', fin); Hj.addEventListener('touchcancel', fin);
+    ['gesturestart', 'gesturechange'].forEach(t => Hj.addEventListener(t, e => { if(this.lupa) e.preventDefault(); }));
+    Hj.addEventListener('wheel', e => { if(!(e.ctrlKey || e.metaKey)) return; e.preventDefault();
+      if(!this.lupa){ this.lupa = true; const b = $('#esLupa'); if(b) b.classList.add('on'); this.ponerLupa(true); }
+      this._kLupa = Math.max(0.25, Math.min(3, this.k() * Math.exp(-e.deltaY * 0.004))); this.ajustarVista(e.clientX, e.clientY); }, { passive:false });
+  },
   anchoCm(){ return this.horizontal() ? 29.7 : 21; },
   htmlLimpio(){
     const c = $('#esTexto').cloneNode(true);
@@ -60,13 +119,15 @@ const Escribir = {
   paginar(){
     const T = $('#esTexto'), P = $('#esPapel'); if(!T || !P || !this.activa()) return;
     const { W, H, G } = this.medidas(), paso = H + G, { M, MB } = this.margenes();
-    T.style.paddingTop = M + 'px'; T.style.paddingBottom = MB + 'px';
+    T.style.paddingTop = M + 'px'; T.style.paddingBottom = MB + 'px'; T.style.paddingLeft = T.style.paddingRight = this.LAT + 'px';
+    P.style.width = W + 'px';
     this.ajustarTabs(T, W / this.anchoCm());
     const n = Math.max(this.saltos(T, H, paso, M, MB), ...this.figs.map(f => Math.ceil((this.caja(f).y + this.caja(f).h + MB) / paso)));
     this._paginas = n; P.style.minHeight = (n * paso - G) + 'px';
     const hs = $('#esHojas'), clave = H + '|' + n + '|' + JSON.stringify(this.hf || null) + this.orient;
     if(hs.dataset.k !== clave){ hs.dataset.k = clave; hs.innerHTML = Array.from({ length:n }, (_, i) => `<div class="es-pag" style="top:${i * paso}px;height:${H}px">${this.hojaHF(i)}</div>`).join(''); }
     this.reglas(W, H, n);
+    this.ajustarVista();
     this.pintarPagina();
   },
   // si un párrafo no cabe al final de una hoja, pasa entero a la siguiente; devuelve cuántas hojas hacen falta
@@ -82,7 +143,7 @@ const Escribir = {
       if(bot > fin){ const extra = (k + 1) * paso + M - top; const mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.style.marginTop = (mt + extra) + 'px'; el.setAttribute('data-salto', ''); }
     }
     const rg = document.createRange(); rg.selectNodeContents(T); const rb = rg.getBoundingClientRect(), tb = T.getBoundingClientRect();
-    const alto = rb.height ? rb.bottom - tb.top : 0;   // hasta donde llega lo escrito (no el alto de la caja)
+    const alto = rb.height ? (rb.bottom - tb.top) / this.escalaDe(T) : 0;   // hasta donde llega lo escrito (no el alto de la caja)
     return Math.max(1, Math.ceil((alto + MB) / paso));
   },
   /* ---------- Iconos del pie (sin color: toman el del texto del botón) ---------- */
@@ -164,12 +225,13 @@ const Escribir = {
     const ts = $$('.es-tab', T); if(!ts.length) return;
     const stops = (tabsCm || this.tabs || []).map(c => c * cmPx).sort((a, b) => a - b), cs = getComputedStyle(T), x0 = T.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0);
     ts.forEach(t => { t.style.width = '0px'; });
-    ts.forEach(t => { const x = t.getBoundingClientRect().left - x0, sig = stops.find(v => v > x + 2); t.style.width = Math.max(4, (sig != null ? sig : (Math.floor(x / cmPx + 0.05) + 1) * cmPx) - x) + 'px'; });
+    const kT = this.escalaDe(T), x0b = T.getBoundingClientRect().left + (parseFloat(cs.paddingLeft) || 0) * kT;
+    ts.forEach(t => { const x = (t.getBoundingClientRect().left - x0b) / kT, sig = stops.find(v => v > x + 2); t.style.width = Math.max(4, (sig != null ? sig : (Math.floor(x / cmPx + 0.05) + 1) * cmPx) - x) + 'px'; });
   },
   // la regla de arriba: tocar = poner un palito; arrastrar un palito = moverlo; tirar hacia abajo = quitarlo
   enlazarRegla(){
     const rh = $('#esReglaH'); let D = null;
-    const cmDe = x => { const r = rh.getBoundingClientRect(), cm = r.width / this.anchoCm(); return Math.max(0, Math.round((x - r.left - 18) / cm * 4) / 4); };
+    const cmDe = x => { const r = rh.getBoundingClientRect(), cm = r.width / this.anchoCm(); return Math.max(0, Math.round((x - r.left - this.LAT * this.escalaDe(rh)) / cm * 4) / 4); };
     const pinta = () => this.reglas(this.medidas().W, this.medidas().H, this._paginas || 1);
     rh.addEventListener('pointerdown', e => {
       e.preventDefault(); const c = cmDe(e.clientX), ls = this.tabs = this.tabs || [];
@@ -187,7 +249,7 @@ const Escribir = {
   HF0(){ return { on:false, cab:'', pie:'', num:'abajo-centro', primera:true, alin:'centro' }; },
   margenes(){
     const h = this.hf || {}, on = !!h.on, arr = on && (h.cab || /^arriba/.test(h.num || '')), abj = on && (h.pie || /^abajo/.test(h.num || ''));
-    return { M:arr ? (h.cab ? 92 : 54) : this.PAG_M, MB:abj ? (h.pie ? 92 : 54) : this.PAG_MB };
+    return { M:arr ? 140 : this.LAT, MB:abj ? 140 : this.LAT };   // V20.20: igual que al imprimir (94/124 px en una hoja de 794)
   },
   // lo que lleva cada hoja: cabecera, pie y número (o, sin cabecera ni pie, solo el número de guía, que no se imprime)
   hojaHF(i){
@@ -422,17 +484,19 @@ const Escribir = {
   },
   async pdf(imprimir){
     if(Voz.activo){ Voz.parar(); await new Promise(r => setTimeout(r, 400)); }
+    this.guardarYa();   // V20.20: lo último que has escrito también cuenta (antes, si imprimías enseguida, decía «vacía»)
     const d = this.actual(); if(!d || this.vacio(d)){ toast('La hoja está vacía: no hay nada que ' + (imprimir ? 'imprimir' : 'guardar')); return; }
     const nom = (this.tituloDe(d) || 'Escrito').replace(/[\\/:*?"<>|…]/g, '').trim().slice(0, 60) || 'Escrito';
     toast(imprimir ? '🖨️ Preparando las hojas…' : '📕 Preparando el PDF…', null, null, 30000);
     try{
       const hojas = await this.hojasImagen();
-      if(imprimir){ $('#toast').classList.remove('ver'); imprimirHojas(hojas, nom, this.horizontal()); return; }
       if(!window.jspdf) await cargarScript('jspdf.min.js');
       const hz = this.horizontal(), { jsPDF } = window.jspdf, doc = new jsPDF({ unit:'mm', format:'a4', orientation:hz ? 'landscape' : 'portrait', compress:true });
       hojas.forEach((h, i) => { if(i) doc.addPage('a4', hz ? 'landscape' : 'portrait'); doc.addImage(h, 'JPEG', 0, 0, hz ? 297 : 210, hz ? 210 : 297); });
       $('#toast').classList.remove('ver');
-      verPdf(hojas, doc.output('blob'), nom + '.pdf');
+      // V20.20: al imprimir, primero la vista previa en A4; desde ahí «🖨 Imprimir» abre la ventana de imprimir
+      // (donde se elige la impresora) o «✕ Cancelar» si no te gusta lo que ves
+      verPdf(hojas, doc.output('blob'), nom + '.pdf', imprimir ? { imprimir:true, horizontal:hz } : null);
     }catch(e){ console.warn(e); toast('⚠️ No se ha podido preparar (¿sin internet la primera vez?)'); }
   },
   paginaActual(){
@@ -440,6 +504,7 @@ const Escribir = {
     let y = null; const s = getSelection();
     if(s.rangeCount && $('#esTexto').contains(s.anchorNode)){ const r = s.getRangeAt(0).getClientRects()[0] || (s.anchorNode.nodeType === 1 ? s.anchorNode.getBoundingClientRect() : s.anchorNode.parentElement.getBoundingClientRect()); if(r) y = r.top - pr.top; }
     if(y == null){ const h = $('#esHoja').getBoundingClientRect(); y = h.top + h.height / 2 - pr.top; }
+    y = y / this.escalaDe(P);
     return Math.min(this._paginas || 1, Math.max(1, Math.floor(y / (H + G)) + 1));
   },
   pintarPagina(){ const c = $('#esCuenta'); if(!c) return; c.textContent = (this._palabras || '') + ' · Pág. ' + this.paginaActual() + ' de ' + (this._paginas || 1); },
@@ -447,11 +512,11 @@ const Escribir = {
   reglaH(){ return lsGet('ph3-es-regla-h') === '1'; },
   reglaV(){ return lsGet('ph3-es-regla-v') === '1'; },
   reglas(W, H, n){
-    const rh = $('#esReglaH'), rv = $('#esReglaV'), AC = this.anchoCm(), AL = this.horizontal() ? 21 : 29.7, cm = W / AC, mI = 18 / cm;   // margen del texto (18 px)
+    const rh = $('#esReglaH'), rv = $('#esReglaV'), AC = this.anchoCm(), AL = this.horizontal() ? 21 : 29.7, cm = W / AC, mI = this.LAT / cm;   // margen del texto (2,5 cm)
     rh.hidden = !this.reglaH(); rv.hidden = !this.reglaV(); $('#esHoja').classList.toggle('con-regla-v', this.reglaV());
     if(this.reglaH()){
       let t = ''; const nT = Math.floor(AC * 2); for(let i = 0; i <= nT; i++){ const x = (i / 2) * cm, may = i % 2 === 0; t += `<line x1="${x.toFixed(1)}" y1="${may ? 9 : 14}" x2="${x.toFixed(1)}" y2="22"/>` + (may && i > 0 && i < nT ? `<text x="${x.toFixed(1)}" y="8">${i / 2}</text>` : ''); }
-      const tabs = (this.tabs || []).map(c => { const x = 18 + c * cm; return `<path d="M${x.toFixed(1)} 22V12h6" class="rg-tab"/>`; }).join('');
+      const tabs = (this.tabs || []).map(c => { const x = this.LAT + c * cm; return `<path d="M${x.toFixed(1)} 22V12h6" class="rg-tab"/>`; }).join('');
       rh.innerHTML = `<svg width="${W}" height="22" viewBox="0 0 ${W} 22"><rect x="0" y="0" width="${(mI * cm).toFixed(1)}" height="22" class="rg-mar"/><rect x="${(W - mI * cm).toFixed(1)}" y="0" width="${(mI * cm).toFixed(1)}" height="22" class="rg-mar"/>${t}${tabs}</svg><span class="rg-palo" title="Arrastra para poner un tabulador">⌐</span>`;
       rh.style.width = W + 'px';
     }
@@ -812,7 +877,7 @@ const Escribir = {
       const n = +(lsGet('ph3-es-pista2') || 0); if(n < 3){ try{ localStorage.setItem('ph3-es-pista2', n + 1); }catch(e){}
         toast('Arrástrala para moverla · esquinas: tamaño · ↻ azul: girarla · «◻︎ Figura»: colores', null, null, 4500); } }
   },
-  punto(ev){ const r = $(this.FIGID.papel).getBoundingClientRect(); return { x:ev.clientX - r.left, y:ev.clientY - r.top }; },
+  punto(ev){ const P = $(this.FIGID.papel), r = P.getBoundingClientRect(), k = this.escalaDe(P); return { x:(ev.clientX - r.left) / k, y:(ev.clientY - r.top) / k }; },
   // las figuras de detrás quedan debajo del texto: se cogen tocando su borde
   figEnBorde(p){
     for(const f of [...this.figs].reverse()){
@@ -896,10 +961,11 @@ const Escribir = {
   // las figuras de antes (dentro del texto) pasan a ser figuras que se mueven
   migrar(){
     const P = $('#esPapel'), imgs = $$('#esTexto img[data-forma]'); if(!imgs.length || !P.clientWidth) return;
-    const pr = P.getBoundingClientRect();
+    const pr = P.getBoundingClientRect(), kP = this.escalaDe(P);
     for(const im of imgs){
       let o = {}; try{ o = JSON.parse(im.dataset.forma); }catch(e){}
-      const r = im.getBoundingClientRect(); if(!r.width) continue;
+      const r0 = im.getBoundingClientRect(); if(!r0.width) continue;
+      const r = { left:pr.left + (r0.left - pr.left) / kP, top:pr.top + (r0.top - pr.top) / kP, width:r0.width / kP, height:r0.height / kP };
       const a0 = o.tipo === 'ovalo' ? 600 : 400, b0 = o.tipo === 'ovalo' ? 380 : 400, g = (+o.giro || 0) * Math.PI / 180;
       const k = r.width / (a0 * Math.abs(Math.cos(g)) + b0 * Math.abs(Math.sin(g)));
       const w = Math.round(a0 * k), h = Math.round(b0 * k);
@@ -994,8 +1060,9 @@ const Escribir = {
   nuevaFig(F, [w, h]){
     const P = $('#esPapel'), pr = P.getBoundingClientRect(), W = P.clientWidth; w = Math.min(w, W - 24);
     let x = (W - w) / 2, y = null;
-    if(this._rango){ try{ const rr = this._rango.getClientRects()[0] || this._rango.startContainer.getBoundingClientRect && this._rango.startContainer.getBoundingClientRect(); if(rr && rr.height){ y = rr.top - pr.top + rr.height / 2 - h / 2; x = Math.min(Math.max(8, rr.left - pr.left - 16), W - w - 8); } }catch(e){} }
-    if(y === null){ const hj = $('#esHoja'); y = hj.scrollTop + hj.clientHeight / 2 - h / 2 - P.offsetTop; }
+    const kP = this.escalaDe(P);
+    if(this._rango){ try{ const rr = this._rango.getClientRects()[0] || this._rango.startContainer.getBoundingClientRect && this._rango.startContainer.getBoundingClientRect(); if(rr && rr.height){ y = (rr.top - pr.top + rr.height / 2) / kP - h / 2; x = Math.min(Math.max(8, (rr.left - pr.left) / kP - 16), W - w - 8); } }catch(e){} }
+    if(y === null){ const hj = $('#esHoja'), hr = hj.getBoundingClientRect(); y = (hr.top + hr.height / 2 - pr.top) / kP - h / 2; }
     return { id:nuevoId('fg'), tipo:F.tipo, ribete:F.ribete, grosor:F.grosor, relleno:F.relleno, giro:F.giro, capa:F.capa, x:Math.round(x), y:Math.round(Math.max(4, y)), w:Math.round(w), h:Math.round(h) };
   },
 
@@ -1118,11 +1185,11 @@ const Escribir = {
   },
   // figuras que vienen de un .docx hecho aquí: se ponen junto a su párrafo
   colocarAnclas(figs){
-    const P = $('#esPapel'), pr = P.getBoundingClientRect(), e = $('#esTexto'), pad = parseFloat(getComputedStyle(e).paddingLeft) || 18, er = e.getBoundingClientRect();
+    const P = $('#esPapel'), pr = P.getBoundingClientRect(), e = $('#esTexto'), pad = parseFloat(getComputedStyle(e).paddingLeft) || 18, er = e.getBoundingClientRect(), kP = this.escalaDe(P);
     for(const f of figs){
-      const m = $(`#esTexto [data-ancla="${f.ancla}"]`); let top = er.top - pr.top + (parseFloat(getComputedStyle(e).paddingTop) || 18);
-      if(m){ const bl = m.closest('div,li,p') ; if(bl && e.contains(bl) && bl !== e) top = bl.getBoundingClientRect().top - pr.top; m.remove(); }
-      const { ancla, dx, dy, ...F } = f; this.figs.push({ ...F, id:nuevoId('fg'), x:Math.round(er.left - pr.left + pad + dx), y:Math.round(Math.max(0, top + dy)) });
+      const m = $(`#esTexto [data-ancla="${f.ancla}"]`); let top = (er.top - pr.top) / kP + (parseFloat(getComputedStyle(e).paddingTop) || 18);
+      if(m){ const bl = m.closest('div,li,p') ; if(bl && e.contains(bl) && bl !== e) top = (bl.getBoundingClientRect().top - pr.top) / kP; m.remove(); }
+      const { ancla, dx, dy, ...F } = f; this.figs.push({ ...F, id:nuevoId('fg'), x:Math.round((er.left - pr.left) / kP + pad + dx), y:Math.round(Math.max(0, top + dy)) });
     }
     $$('#esTexto [data-ancla]').forEach(x => x.remove());
     this.pintarFigs(); this.cambio();
@@ -1203,6 +1270,9 @@ const Escribir = {
     $('#esTam').onclick = () => this.menuTam();
     $('#esTabB').onclick = () => { this.restaurarCursor(); this.ponerTab(); };
     $('#esHojaOr').onclick = () => this.menuHoja();
+    // V20.20: la lupa, como botón redondo encima de la hoja (siempre a la vista, abajo a la derecha)
+    { const L = $('#esLupa'); L.classList.add('es-lupa-f'); L.textContent = '🔍'; L.title = 'Lupa: ampliar o reducir la hoja'; $('#vEscribir').appendChild(L); L.addEventListener('mousedown', ev => ev.preventDefault()); }
+    $('#esLupa').onclick = () => this.ponerLupa(!this.lupa); this.enlazarLupa();
     e.addEventListener('keydown', ev => { if(ev.key === 'Tab' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey){ ev.preventDefault(); this.ponerTab(); } });
     this.enlazarRegla();
     $('#esMis').onclick = () => this.misEscritos();
@@ -1313,11 +1383,11 @@ const DocxSimple = {
   // cada figura se engancha al párrafo que tiene al lado, a la misma distancia
   anclas(ps, figs, raiz, papel){
     if(!figs || !figs.length || !papel || !papel.clientWidth) return;
-    const pr = papel.getBoundingClientRect(), rr = raiz.getBoundingClientRect(), cs = getComputedStyle(raiz);
-    const izq = rr.left - pr.left + (parseFloat(cs.paddingLeft) || 0); let ult = rr.top - pr.top + (parseFloat(cs.paddingTop) || 0);
+    const pr = papel.getBoundingClientRect(), rr = raiz.getBoundingClientRect(), cs = getComputedStyle(raiz), kP = Escribir.escalaDe(papel);
+    const izq = (rr.left - pr.left) / kP + (parseFloat(cs.paddingLeft) || 0); let ult = (rr.top - pr.top) / kP + (parseFloat(cs.paddingTop) || 0);
     const tops = ps.map(p => { const n = p.el; let r = null;
       try{ if(n && n.nodeType === 3){ const g = document.createRange(); g.selectNodeContents(n); r = g.getClientRects()[0] || null; } else if(n) r = n.getBoundingClientRect(); }catch(e){}
-      return r && (r.height || r.top) ? (ult = r.top - pr.top) : ult; });
+      return r && (r.height || r.top) ? (ult = (r.top - pr.top) / kP) : ult; });
     for(const f of figs){ let k = 0; tops.forEach((t, i) => { if(t <= f.y + 2) k = i; }); ps[k].anclas.push({ f, dx:f.x - izq, dy:f.y - tops[k] }); }
   },
   dibujoAncla(a, n0){

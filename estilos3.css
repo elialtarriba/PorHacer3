@@ -1922,3 +1922,73 @@ body.pipeta-on #editor{visibility:hidden}
 .toast.toast-grande:has(.toast-ya){flex-wrap:wrap;row-gap:12px}
 .toast.toast-grande:has(.toast-ya) span{flex:1 1 100%;overflow-wrap:anywhere}
 .toast.toast-grande:has(.toast-ya) button{flex:1 1 0;margin-left:0}
+/* V20.20 · Copias rápidas por apartado */
+.sg-rapidas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sg-rapidas button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;height:auto;padding:8px 10px;white-space:normal;line-height:1.15;text-align:center}
+.sg-rapidas button span{font-size:18px}
+/* V20.20 · Bloc: fotos que el texto rodea (izquierda / derecha / centro) y que se pueden mover */
+.bloc-hoja img.bloc-img{float:left;display:block;margin:4px 14px 8px 0;vertical-align:top}
+.bloc-hoja img.bloc-img[data-al="der"]{float:right;margin:4px 0 8px 14px}
+.bloc-hoja img.bloc-img[data-al="centro"]{float:none;display:block;margin:8px auto;clear:both}
+.bloc-hoja img.bloc-img[data-al="linea"]{float:none;display:inline-block;margin:3px 2px;vertical-align:middle}
+.bloc-hoja img.bloc-img.moviendo{opacity:.35}
+.bloc-hoja::after{content:"";display:block;clear:both}
+.bloc-hoja li{overflow:visible}
+#blocMarco .bm-mover{position:absolute;left:-14px;top:-14px;width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);pointer-events:auto;cursor:grab;touch-action:none;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;line-height:1}
+#blocMarco .bm-tam{left:26px}
+#blocMarco .bm-al{position:absolute;left:50%;bottom:-48px;transform:translateX(-50%);display:flex;gap:3px;padding:3px;border-radius:12px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:auto}
+#blocMarco .bm-al button{width:34px;height:30px;border-radius:9px;border:1.5px solid var(--line);background:var(--colbg);font-size:17px;line-height:1;color:var(--dark);padding:0}
+#blocMarco .bm-al button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.bloc-fantasma{position:fixed;z-index:999;pointer-events:none;opacity:.8;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.bloc-raya{position:fixed;z-index:998;width:3px;margin-left:-1px;background:var(--accent);border-radius:2px;pointer-events:none;display:none}
+#blocPrint .bloc-hoja img.bloc-img,.bloc-pdf .bloc-hoja img.bloc-img{max-width:100%}
+/* V20.20 · Bloc de notas (sin contraseña): lista de blocs y pestañas que se mueven */
+.bloc-libres{display:flex;align-items:center;gap:8px;padding:6px 14px 0;flex:none}
+.bloc-libres select{flex:1;min-width:0;height:38px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--dark);font:inherit;font-weight:800;font-size:14.5px;padding:0 10px}
+.bloc-libres .mini-btn{flex:none;height:38px;white-space:nowrap}
+.bloc-tab.moviendo{opacity:1;transform:translateY(-4px) scale(1.06);box-shadow:0 8px 18px rgba(0,0,0,.25);z-index:2;position:relative}
+.bloc-tabs.arrastrando{touch-action:none}
+.bloc-tabs .bloc-tab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* V20.20 · Escribir: hoja A4 de verdad (se ve entera) y lupa para ampliarla */
+#esPapel{flex:none;box-sizing:border-box}
+#esHoja{overflow-x:hidden}
+#esHoja.con-lupa{overflow-x:auto;touch-action:pan-x pan-y}
+#esLupa.on{background:#2fa84f;border-color:#2fa84f;color:#fff}
+.es-zoom{position:absolute;right:76px;bottom:calc(64px + var(--safeB,0px));z-index:30;display:flex;align-items:center;gap:4px;padding:5px;border-radius:16px;background:var(--card);border:1.5px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.es-zoom button{width:40px;height:38px;border-radius:12px;border:1.5px solid var(--line);background:var(--colbg);font:inherit;font-size:20px;font-weight:900;color:var(--dark)}
+.es-zoom span{min-width:52px;text-align:center;font-weight:900;font-size:13px;color:var(--dark)}
+@media (min-width:760px){.es-hoja{padding:6px 16px 16px}}
+
+/* V20.20 · Vista previa antes de imprimir e impresión desde la misma ventana */
+.vpd-impr .vpd-top b{font-size:14px}
+.vpd-cancel{background:#fff!important;color:#1c1c1e!important;font-weight:900}
+.vpd-print{font-size:16px;padding:0 16px}
+#zonaImprimir{display:none}
+@media print{
+  body.imprimiendo-hojas > *:not(#zonaImprimir){display:none!important}
+  body.imprimiendo-hojas{background:#fff!important;margin:0!important;padding:0!important}
+  body.imprimiendo-hojas #zonaImprimir{display:block!important}
+  #zonaImprimir img{display:block;object-fit:contain;page-break-after:always;break-after:page;margin:0;padding:0;border:0}
+  #zonaImprimir img:last-child{page-break-after:auto;break-after:auto}
+}
+
+/* V20.20 · Visor de PDF: avisos encima del visor, seleccionar y copiar texto, escribir texto */
+body.con-vpdf #popup{z-index:985}
+body.con-vpdf .toast{z-index:995}
+.vpdf[data-herr="sel"] .vpdf-dib{pointer-events:none}
+.vpdf[data-herr="sel"] .vpdf-txt{z-index:3;-webkit-user-select:text;user-select:text}
+.vpdf[data-herr="sel"] .vpdf-txt span{cursor:text;-webkit-user-select:text;user-select:text}
+.vpdf-txt span::selection{background:rgba(47,128,237,.38);color:transparent}
+.vpdf:not([data-herr="sel"]) .vpdf-txt{-webkit-user-select:none;user-select:none}
+.vpdf[data-herr="texto"] .vpdf-dib{cursor:text}
+.vpdf-edit{position:absolute;z-index:5;margin:0;padding:2px 4px;border:1.5px dashed #2f80ed;border-radius:6px;background:rgba(255,255,255,.55);font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;font-weight:600;resize:none;overflow:hidden;outline:0;box-sizing:content-box;white-space:pre;min-width:60px}
+.vpdf-tam{display:flex;gap:4px}
+.vpdf-tam button{padding:0 10px!important}
+.vpdf-selbar{position:fixed;left:50%;bottom:calc(46px + var(--safeB,env(safe-area-inset-bottom)));transform:translateX(-50%);z-index:970;display:flex;align-items:center;gap:6px;padding:6px;border-radius:16px;background:#1c1c1e;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:94vw}
+.vpdf-selbar .vsb-n{font-size:12.5px;font-weight:700;color:#ffd84d;padding:0 6px;max-width:34vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vpdf-selbar button{height:38px;padding:0 12px;border-radius:12px;border:0;background:#3a3a3f;color:#fff;font:inherit;font-size:14px;font-weight:800;white-space:nowrap}
+.vpdf-selbar button[data-s="copiar"]{background:var(--accent)}
+.vpdf[data-herr="texto"] .vpdf-dib{touch-action:pan-x pan-y}
+
+.es-lupa-f{position:absolute;right:12px;bottom:calc(60px + var(--safeB,0px));z-index:31;width:54px;height:54px;border-radius:50%;border:2px solid var(--line);background:var(--card);box-shadow:0 6px 18px rgba(0,0,0,.25);font-size:24px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
+.es-lupa-f.on{background:#2fa84f;border-color:#2fa84f}

@@ -224,11 +224,15 @@ const Nube = {
 
     this.subs.push(this.col('tareas').onSnapshot(async snap => {
       if(this.tid !== tid) return;
+      const n = this._snapT = (this._snapT || 0) + 1, docs = snap.docs.map(d => limpiarDato(d.data()));
       for(const ch of snap.docChanges()){
         if(ch.type === 'removed') await _orig.borrar('tareas', ch.doc.id);
         else await _orig.poner('tareas', limpiarDato(ch.doc.data()));
       }
-      App.tareas = snap.docs.map(d => limpiarDato(d.data()));
+      // V20.20: si mientras tanto ha llegado otro aviso más nuevo, manda ese (antes uno viejo podía pisar al nuevo
+      // y la tarjeta que acababas de mover volvía a su columna de antes)
+      if(n !== this._snapT || this.tid !== tid) return;
+      App.tareas = docs;
       await contarMedia(); pintarTodo();
       this.pintarEstado();
     }, e => this.errorSub(e)));

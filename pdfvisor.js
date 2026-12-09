@@ -56,6 +56,8 @@ const VisorPdf = {
         <button data-h="marca" title="Marcador">🖍️</button>
         <button data-h="goma" title="Borrar">🧽</button>
         <button data-h="traducir" title="Traducir una palabra">🔤</button>
+        <button data-h="sel" title="Seleccionar y copiar texto">📋</button>
+        <button data-h="texto" title="Escribir texto donde toques">🅣</button>
         <span class="vpdf-sep"></span>
         <button data-a="atras" title="Deshacer">↶</button>
         <button data-a="menos" title="Más pequeño">－</button>
@@ -65,7 +67,7 @@ const VisorPdf = {
       <div class="vpdf-cols" id="vpdfCols"></div>
       <div class="vpdf-zona" id="vpdfZona"><div class="vpdf-hojas" id="vpdfHojas"></div></div>
       <div class="vpdf-pie" id="vpdfPie"></div>`;
-    document.body.appendChild(v);
+    document.body.appendChild(v); document.body.classList.add('con-vpdf');
     v.addEventListener('click', e => this.click(e));
     this.zona = $('#vpdfZona', v); this.hojas = $('#vpdfHojas', v);
     this.zona.addEventListener('scroll', () => { this.pintarPie(); this.programarRender(); }, { passive:true });
@@ -79,7 +81,7 @@ const VisorPdf = {
   cerrar(silencio){
     const v = $('#vpdf'); if(!v) return;
     if(this._tecla) removeEventListener('keydown', this._tecla); if(this._res) removeEventListener('resize', this._res);
-    this.quitarBurbuja(); v.remove(); this.paginas = [];
+    this.cerrarEditor(); this.quitarBarraSel(); this.quitarBurbuja(); v.remove(); this.paginas = []; document.body.classList.remove('con-vpdf');
     if(!silencio && Object.values(this.trazos).some(l => l && l.length)) toast('🖍️ Tus marcas quedan guardadas: si vuelves a abrir este PDF, siguen ahí', null, null, 3500);
   },
   ponerHerr(h){
@@ -88,12 +90,18 @@ const VisorPdf = {
     v.dataset.herr = h;
     if(h === 'boli' && !this.BOLIS.some(c => c[0] === this.color)) this.color = this.BOLIS[0][0];
     if(h === 'marca' && !this.MARCAS.some(c => c[0] === this.color)) this.color = this.MARCAS[0][0];
+    if(h === 'texto' && !this.BOLIS.some(c => c[0] === this.color)) this.color = this.BOLIS[0][0];
+    if(h !== 'texto') this.cerrarEditor();
+    if(h !== 'sel'){ this.quitarBarraSel(); try{ const s = getSelection(); if(s && s.rangeCount && v.contains(s.anchorNode)) s.removeAllRanges(); }catch(e){} }
     const cols = $('#vpdfCols', v);
     cols.innerHTML = h === 'boli' || h === 'marca' ? (h === 'boli' ? this.BOLIS : this.MARCAS).map(([c, n]) => `<button data-col="${c}" class="${c === this.color ? 'on' : ''} ${h === 'marca' ? 'es-marc' : ''}" style="--c:${c}" title="${n}"><i></i><span>${n}</span></button>`).join('')
         + `<label class="vpdf-lapiz"><input type="checkbox" id="vpdfLapiz" ${this.soloLapiz ? 'checked' : ''}> ✍️ Solo el lápiz escribe <small>(con el dedo se mueve)</small></label>`
       : h === 'traducir' ? `<span class="vpdf-ayu">🔤 Toca una palabra para traducirla al</span><select id="vpdfIdi">${this.IDIOMAS.map(([k, n]) => `<option value="${k}" ${k === this.idioma ? 'selected' : ''}>${n}</option>`).join('')}</select>`
       : h === 'goma' ? '<span class="vpdf-ayu">🧽 Pasa el dedo (o el lápiz) por encima de lo que quieras borrar</span>'
-      : '<span class="vpdf-ayu">✋ Mueve y lee. Elige ✏️ para escribir, 🖍️ para subrayar o 🔤 para traducir</span>';
+      : h === 'sel' ? '<span class="vpdf-ayu">📋 Mantén el dedo sobre una palabra (o arrastra con el ratón) para seleccionar el texto. Luego «Copiar»</span>'
+      : h === 'texto' ? this.BOLIS.map(([c, n]) => `<button data-col="${c}" class="${c === this.color ? 'on' : ''}" style="--c:${c}" title="${n}"><i></i><span>${n}</span></button>`).join('')
+        + `<span class="vpdf-tam"><button data-tamt="-" title="Letra más pequeña">A－</button><button data-tamt="+" title="Letra más grande">A＋</button></span><span class="vpdf-ayu">🅣 Toca donde quieras escribir</span>`
+      : '<span class="vpdf-ayu">✋ Mueve y lee. ✏️ dibujar · 🖍️ subrayar · 🔤 traducir · 📋 copiar texto · 🅣 escribir texto</span>';
     const lp = $('#vpdfLapiz', v); if(lp) lp.onchange = () => { this.soloLapiz = lp.checked; lsSet('ph3-pdf-lapiz', lp.checked ? '1' : null); };
     const idi = $('#vpdfIdi', v); if(idi) idi.onchange = () => { this.idioma = idi.value; lsSet('ph3-pdf-idioma', idi.value); };
     if(h !== 'traducir') this.quitarBurbuja();
@@ -101,7 +109,9 @@ const VisorPdf = {
   click(e){
     const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
     if(d.h) this.ponerHerr(d.h);
-    else if(d.col){ this.color = d.col; $$('#vpdfCols [data-col]').forEach(x => x.classList.toggle('on', x === b)); }
+    else if(d.col){ this.color = d.col; $$('#vpdfCols [data-col]').forEach(x => x.classList.toggle('on', x === b)); if(this._ed){ this._ed.t.c = d.col; this._ed.el.style.color = d.col; } }
+    else if(d.tamt){ this.tamTexto = Math.max(0.012, Math.min(0.08, (this.tamTexto || 0.022) * (d.tamt === '+' ? 1.2 : 1 / 1.2))); lsSet('ph3-pdf-tamt', String(this.tamTexto));
+      if(this._ed){ this._ed.t.s = this.tamTexto; this.estiloEditor(); } toast('🅣 Letra ' + Math.round(this.tamTexto * 1000) / 10, null, null, 700); }
     else if(d.a === 'cerrar') this.cerrar();
     else if(d.a === 'abrir') this.abrir();
     else if(d.a === 'guardar') this.exportar();
@@ -200,7 +210,7 @@ const VisorPdf = {
       for(const it of tc.items){
         if(!it.str || !it.str.trim()) continue;
         const t = L.Util.transform(vp1.transform, it.transform), alto = Math.hypot(t[2], t[3]), ancho = (it.width || 0) * sc;
-        frag.push(`<span style="left:${t[4].toFixed(1)}px;top:${(t[5] - alto).toFixed(1)}px;font-size:${alto.toFixed(1)}px;--w:${ancho.toFixed(1)}px">${esc(it.str)}</span>`);
+        frag.push(`<span ${it.hasEOL ? 'data-eol ' : ''}style="left:${t[4].toFixed(1)}px;top:${(t[5] - alto).toFixed(1)}px;font-size:${alto.toFixed(1)}px;--w:${ancho.toFixed(1)}px">${esc(it.str)}</span>`);
       }
       capa.innerHTML = frag.join('');
       // cada trozo de texto, del mismo ancho que en el PDF (para que el dedo caiga en la palabra buena)
@@ -222,6 +232,9 @@ const VisorPdf = {
   },
   trazar(x, t, W, H){
     if(!t.p || !t.p.length) return;
+    if(t.h === 'texto'){   // V20.20: texto escrito encima del PDF
+      const fs = (t.s || 0.022) * W; x.save(); x.fillStyle = t.c || '#1c1c1e'; x.font = `600 ${fs}px -apple-system, system-ui, "Segoe UI", Roboto, sans-serif`; x.textBaseline = 'top';
+      String(t.t || '').split('\n').forEach((l, i) => x.fillText(l, t.p[0][0] * W, t.p[0][1] * H + i * fs * 1.25)); x.restore(); return; }
     x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
     if(t.h === 'marca'){ x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.45; x.strokeStyle = t.c; x.lineWidth = t.g * W; x.lineCap = 'butt'; }
     else { x.strokeStyle = t.c; x.lineWidth = t.g * W; }
@@ -239,6 +252,7 @@ const VisorPdf = {
     const c = $('.vpdf-dib', pg.h); let T = null, pan = null;
     const punto = e => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
     c.addEventListener('pointerdown', e => {
+      if(this.herr === 'texto') return;   // se escribe al TOCAR (click), así el dedo puede mover la hoja
       const h = this.herr; if(!['boli', 'marca', 'goma'].includes(h) || this._pellizco) return;
       if(this.soloLapiz && e.pointerType === 'touch'){ pan = { y:e.clientY, x:e.clientX, st:this.zona.scrollTop, sl:this.zona.scrollLeft, id:e.pointerId }; return; }   // con el dedo se mueve
       e.preventDefault(); try{ c.setPointerCapture(e.pointerId); }catch(_){}
@@ -263,10 +277,11 @@ const VisorPdf = {
       this.pintarTrazos(pg); this.guardarMarcas();
     };
     c.addEventListener('pointerup', fin); c.addEventListener('pointercancel', fin);
+    c.addEventListener('click', e => { if(this.herr === 'texto' && !this._pellizco) this.escribirEn(pg, punto(e)); });
   },
   borrarEn(pg, q){
     const ls = this.trazos[pg.n] || [], W = pg.h.clientWidth, H = pg.h.clientHeight, radio = 14;
-    const quita = ls.filter(t => t.p.some(p => Math.hypot((p[0] - q[0]) * W, (p[1] - q[1]) * H) < radio + (t.g * W) / 2));
+    const quita = ls.filter(t => t.h === 'texto' ? this.dentroTexto(t, q, W, H) : t.p.some(p => Math.hypot((p[0] - q[0]) * W, (p[1] - q[1]) * H) < radio + (t.g * W) / 2));
     if(!quita.length) return;
     this.trazos[pg.n] = ls.filter(t => !quita.includes(t)); quita.forEach(t => this.deshacer.push({ tipo:'del', n:pg.n, t }));
     this.pintarTrazos(pg); this.guardarMarcas();
@@ -274,7 +289,7 @@ const VisorPdf = {
   atras(){
     const u = this.deshacer.pop(); if(!u){ toast('No hay nada que deshacer', null, null, 1000); return; }
     const ls = this.trazos[u.n] = this.trazos[u.n] || [];
-    if(u.tipo === 'add'){ const i = ls.indexOf(u.t); if(i >= 0) ls.splice(i, 1); } else ls.push(u.t);
+    if(u.tipo === 'add'){ const i = ls.indexOf(u.t); if(i >= 0) ls.splice(i, 1); } else if(u.tipo === 'cambio'){ const i = ls.indexOf(u.t); if(i >= 0) ls.splice(i, 1, u.antes); else ls.push(u.antes); } else ls.push(u.t);
     const pg = this.paginas.find(p => p.n === u.n); if(pg) this.pintarTrazos(pg); this.guardarMarcas();
   },
 
@@ -293,15 +308,18 @@ const VisorPdf = {
   async traducirTexto(txt, a){
     // V19 · privacidad: la primera vez se avisa de que el texto sale a un traductor de internet
     if(lsGet('ph3-traducir-ok') !== '1'){
+      // V20.20: este aviso salía DETRÁS del visor de PDF y por eso se quedaba en «Traduciendo…» para siempre
       const si = await popConfirmar('🌐 Traducir', 'Para traducir, la palabra o frase que tocas se envía a un traductor de internet (Google Translate o, si falla, MyMemory). No lo uses con documentos privados. Solo se avisa esta vez.', 'Entendido, traducir');
-      if(!si) return null; lsSet('ph3-traducir-ok', '1');
+      if(!si) return { no:true }; lsSet('ph3-traducir-ok', '1');
     }
+    // como mucho 8 s por traductor: nunca se queda esperando
+    const pedir = (url) => { const ac = window.AbortController ? new AbortController() : null; const tm = setTimeout(() => ac && ac.abort(), 8000); return fetch(url, ac ? { signal:ac.signal } : {}).finally(() => clearTimeout(tm)); };
     try{   // traductor de Google (sin clave)
-      const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + a + '&dt=t&q=' + encodeURIComponent(txt));
+      const r = await pedir('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + a + '&dt=t&q=' + encodeURIComponent(txt));
       if(r.ok){ const j = await r.json(); const t = (j[0] || []).map(x => x[0]).join(''); if(t) return { t, de:j[2] || '' }; }
     }catch(e){}
     try{   // si no, MyMemory
-      const r = await fetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(txt) + '&langpair=' + (a === 'en' ? 'es' : 'en') + '|' + a);
+      const r = await pedir('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(txt) + '&langpair=' + (a === 'en' ? 'es' : 'en') + '|' + a);
       if(r.ok){ const j = await r.json(); const t = j && j.responseData && j.responseData.translatedText; if(t) return { t, de:'' }; }
     }catch(e){}
     return null;
@@ -310,14 +328,16 @@ const VisorPdf = {
     const p = this.palabraEn(e.clientX, e.clientY);
     if(!p){ this.quitarBurbuja(); toast('Toca encima de una palabra. (Si el PDF es una foto escaneada, no tiene letras que se puedan leer.)', null, null, 2600); return; }
     const b = this.burbuja(p.rect, `<b class="vpb-w">${esc(p.w)}</b><span class="vpb-t">⏳ Traduciendo…</span>`);
-    const res = await this.traducirTexto(p.w, this.idioma);
+    const res0 = await this.traducirTexto(p.w, this.idioma);
     if(!b.isConnected) return;
+    if(res0 && res0.no){ this.quitarBurbuja(); return; }
+    const res = res0;
     const nomIdi = c => ({ en:'inglés', es:'español', ca:'catalán', fr:'francés', de:'alemán', it:'italiano', pt:'portugués' })[c] || c;
     b.innerHTML = res ? `<b class="vpb-w">${esc(p.w)}</b><span class="vpb-t">${esc(res.t)}</span>${res.de && res.de !== this.idioma ? `<small>del ${nomIdi(res.de)}</small>` : ''}<div class="vpb-b"><button data-oir="${esc(p.w)}" data-lang="${esc(res.de || 'en')}">🔊 Oír</button><button data-frase>Toda la frase</button></div>`
       : `<b class="vpb-w">${esc(p.w)}</b><span class="vpb-t">No se ha podido traducir. ¿Hay internet?</span>`;
     b.onclick = async ev => {
       const o = ev.target.closest('[data-oir]'); if(o){ try{ const u = new SpeechSynthesisUtterance(o.dataset.oir); u.lang = o.dataset.lang; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(er){} return; }
-      if(ev.target.closest('[data-frase]')){ const t = $('.vpb-t', b); t.textContent = '⏳'; const r2 = await this.traducirTexto(p.frase, this.idioma); t.textContent = r2 ? r2.t : 'No se ha podido traducir.'; $('[data-frase]', b).remove(); }
+      if(ev.target.closest('[data-frase]')){ const t = $('.vpb-t', b); t.textContent = '⏳'; const r2 = await this.traducirTexto(p.frase, this.idioma); t.textContent = r2 && r2.t ? r2.t : 'No se ha podido traducir.'; $('[data-frase]', b).remove(); }
     };
   },
   burbuja(rect, html){
@@ -330,6 +350,88 @@ const VisorPdf = {
     return b;
   },
   quitarBurbuja(){ (this._burbuja || []).forEach(x => x.remove()); this._burbuja = null; },
+
+  /* ---------- V20.20 · 🅣 Escribir texto donde toques ---------- */
+  dentroTexto(t, q, W, H){
+    const fs = (t.s || 0.022) * W, ls = String(t.t || '').split('\n'), x0 = t.p[0][0] * W, y0 = t.p[0][1] * H;
+    let ancho = 0; try{ const cx = document.createElement('canvas').getContext('2d'); cx.font = `600 ${fs}px -apple-system, system-ui, sans-serif`; ancho = Math.max(...ls.map(l => cx.measureText(l).width)); }catch(e){ ancho = fs * 8; }
+    const x = q[0] * W, y = q[1] * H; return x >= x0 - 8 && x <= x0 + ancho + 8 && y >= y0 - 8 && y <= y0 + ls.length * fs * 1.25 + 8;
+  },
+  escribirEn(pg, q){
+    if(this._ed){ const misma = this._ed.pg === pg; this.cerrarEditor(); if(misma && this._recienCerrado) return; }
+    const W = pg.h.clientWidth, H = pg.h.clientHeight, ls = this.trazos[pg.n] || [];
+    let t = [...ls].reverse().find(x => x.h === 'texto' && this.dentroTexto(x, q, W, H)), antes = null;
+    if(t){ antes = { ...t, p:t.p.map(z => [...z]) }; ls.splice(ls.indexOf(t), 1); this.pintarTrazos(pg); }
+    else t = { h:'texto', c:this.color, s:this.tamTexto || 0.022, t:'', p:[[q[0], Math.max(0, q[1] - 0.008)]] };
+    const el = document.createElement('textarea'); el.className = 'vpdf-edit'; el.value = t.t || ''; el.rows = 1; el.setAttribute('autocapitalize', 'sentences');
+    el.placeholder = 'Escribe aquí…'; pg.h.appendChild(el);
+    this._ed = { pg, t, el, antes };
+    this.estiloEditor();
+    el.addEventListener('input', () => this.estiloEditor());
+    el.addEventListener('keydown', e => { if(e.key === 'Escape'){ e.preventDefault(); this.cerrarEditor(); } });
+    el.addEventListener('blur', () => setTimeout(() => { if(this._ed && this._ed.el === el && document.activeElement !== el) this.cerrarEditor(); }, 150));
+    setTimeout(() => { try{ el.focus({ preventScroll:true }); const n = el.value.length; el.setSelectionRange(n, n); }catch(e){ el.focus(); } }, 30);
+  },
+  estiloEditor(){
+    const E = this._ed; if(!E) return; const W = E.pg.h.clientWidth, H = E.pg.h.clientHeight, fs = (E.t.s || 0.022) * W, el = E.el;
+    Object.assign(el.style, { left:(E.t.p[0][0] * W - 4) + 'px', top:(E.t.p[0][1] * H - 3) + 'px', fontSize:fs + 'px', lineHeight:(fs * 1.25) + 'px', color:E.t.c });
+    const n = el.value.split('\n'); el.rows = n.length;
+    let ancho = 0; try{ const cx = document.createElement('canvas').getContext('2d'); cx.font = `600 ${fs}px -apple-system, system-ui, sans-serif`; ancho = Math.max(...n.map(l => cx.measureText(l || ' ').width)); }catch(e){ ancho = fs * 8; }
+    el.style.width = Math.min(W - E.t.p[0][0] * W + 4, Math.max(fs * 6, ancho + fs * 1.5)) + 'px';
+  },
+  cerrarEditor(){
+    const E = this._ed; if(!E) return; this._ed = null;
+    const txt = E.el.value.replace(/\s+$/, ''); E.el.remove();
+    this._recienCerrado = true; setTimeout(() => { this._recienCerrado = false; }, 350);
+    const ls = this.trazos[E.pg.n] = this.trazos[E.pg.n] || [];
+    if(txt){ E.t.t = txt; ls.push(E.t); this.deshacer.push(E.antes ? { tipo:'cambio', n:E.pg.n, t:E.t, antes:E.antes } : { tipo:'add', n:E.pg.n, t:E.t }); }
+    else if(E.antes) this.deshacer.push({ tipo:'del', n:E.pg.n, t:E.antes });
+    if(this.paginas.includes(E.pg)) this.pintarTrazos(E.pg);
+    this.guardarMarcas();
+  },
+
+  /* ---------- V20.20 · 📋 Seleccionar texto del PDF y copiarlo ---------- */
+  textoSel(){
+    const s = getSelection(); if(!s || !s.rangeCount || s.isCollapsed) return '';
+    const r = s.getRangeAt(0), v = $('#vpdf'); if(!v || !v.contains(r.commonAncestorContainer)) return '';
+    let out = '', ult = null;
+    for(const sp of $$('.vpdf-txt span', v)){
+      if(!s.containsNode(sp, true)) continue;
+      const tn = sp.firstChild; if(!tn) continue;
+      let a = 0, b = tn.nodeValue.length;
+      if(r.startContainer === tn) a = r.startOffset; else if(r.startContainer === sp && r.startOffset > 0) a = b;
+      if(r.endContainer === tn) b = r.endOffset; else if(r.endContainer === sp && r.endOffset === 0) b = 0;
+      const t = tn.nodeValue.slice(a, b); if(!t) continue;
+      if(ult){ const top = parseFloat(sp.style.top), ut = parseFloat(ult.style.top), fs = parseFloat(sp.style.fontSize) || 10;
+        if(ult.hasAttribute('data-eol') || Math.abs(top - ut) > fs * 0.6 || ult.closest('.vpdf-hoja') !== sp.closest('.vpdf-hoja')) out += '\n';
+        else if(!/\s$/.test(out) && !/^\s/.test(t)) out += ' '; }
+      out += t; ult = sp;
+    }
+    return out.replace(/[ \t]+\n/g, '\n').trim() || String(s).trim();
+  },
+  async copiarTexto(t){
+    let ok = false;
+    try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(t); ok = true; } }catch(e){}
+    if(!ok){ try{ const x = document.createElement('textarea'); x.value = t; x.setAttribute('readonly', ''); x.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(x); x.select(); ok = document.execCommand('copy'); x.remove(); }catch(e){} }
+    toast(ok ? '📋 Copiado (' + t.length + ' letras). Ya puedes pegarlo donde quieras' : '⚠️ No se ha podido copiar. Mantén el dedo sobre lo seleccionado y elige «Copiar»', null, null, 2500);
+  },
+  barraSel(){
+    const t = this.herr === 'sel' ? this.textoSel() : '';
+    if(!t){ this.quitarBarraSel(); return; }
+    let b = $('#vpdfSelBar');
+    if(!b){ b = document.createElement('div'); b.id = 'vpdfSelBar'; b.className = 'vpdf-selbar';
+      b.innerHTML = '<span class="vsb-n"></span><button data-s="copiar">📋 Copiar</button><button data-s="traducir">🔤 Traducir</button><button data-s="x" aria-label="Quitar la selección">✕</button>';
+      document.body.appendChild(b);
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', async e => { const x = e.target.closest('[data-s]'); if(!x) return; const txt = this.textoSel() || this._ultSel || '';
+        if(x.dataset.s === 'copiar' && txt) this.copiarTexto(txt);
+        else if(x.dataset.s === 'traducir' && txt){ const res = await this.traducirTexto(txt.slice(0, 1500), this.idioma); if(res && res.no) return;
+          popup({ tit:'🔤 Traducción', html:`<p style="white-space:pre-wrap">${esc(res && res.t ? res.t : 'No se ha podido traducir. ¿Hay internet?')}</p>`, botones:[{ txt:'Cerrar', val:false }, ...(res && res.t ? [{ txt:'📋 Copiar la traducción', cls:'btn-pri', val:() => { this.copiarTexto(res.t); return true; } }] : [])] }); }
+        else if(x.dataset.s === 'x'){ try{ getSelection().removeAllRanges(); }catch(_){} this.quitarBarraSel(); } }); }
+    this._ultSel = t;
+    $('.vsb-n', b).textContent = t.length > 40 ? t.length + ' letras' : '«' + t + '»';
+  },
+  quitarBarraSel(){ const b = $('#vpdfSelBar'); if(b) b.remove(); },
 
   /* ---------- Guardar el PDF con las marcas ---------- */
   async exportar(){
@@ -355,8 +457,11 @@ const VisorPdf = {
   },
 
   iniciar(){
+    this.tamTexto = +(lsGet('ph3-pdf-tamt') || 0) || 0.022;
+    document.addEventListener('selectionchange', () => { if(this.herr === 'sel' && $('#vpdf')){ clearTimeout(this._tsel); this._tsel = setTimeout(() => this.barraSel(), 120); } });
+    document.addEventListener('copy', e => { if(this.herr !== 'sel' || !$('#vpdf')) return; const t = this.textoSel(); if(t && e.clipboardData){ e.clipboardData.setData('text/plain', t); e.preventDefault(); } });
     // tocar una palabra en modo «Traducir» (en la capa de texto)
-    document.addEventListener('click', e => { if(this.herr !== 'traducir' || !$('#vpdf')) return; if(e.target.closest('.vpdf-burbuja')) return; if(e.target.closest('.vpdf-hoja')) this.tocarPalabra(e); else if(!e.target.closest('.vpdf-herr,.vpdf-cols,.vpdf-top')) this.quitarBurbuja(); });
+    document.addEventListener('click', e => { if(this.herr !== 'traducir' || !$('#vpdf')) return; if(e.target.closest('.vpdf-burbuja, #popup, .toast')) return; if(e.target.closest('.vpdf-hoja')) this.tocarPalabra(e); else if(!e.target.closest('.vpdf-herr,.vpdf-cols,.vpdf-top')) this.quitarBurbuja(); });
     $('#vpdf') && this.cerrar(true);
   }
 };

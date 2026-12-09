@@ -36,9 +36,9 @@ const NubeTrozos = {
 };
 
 const Guardar = {
-  NUEVOS: { grabar:'Grabar', escribir:'Escribir', bloc:'las Notas secretas', hojas:'las Hojas de cálculo' },
+  NUEVOS: { grabar:'Grabar', escribir:'Escribir', bloc:'las Notas secretas', hojas:'las Hojas de cálculo', blocs:'el Bloc de notas' },
   _subs: {}, _clave: {},
-  donde(sec){ return lsGet('ph3-donde-' + sec) === 'nube' ? 'nube' : 'aparato'; },
+  donde(sec){ const v = lsGet('ph3-donde-' + sec); if(!v && sec === 'blocs') return 'nube'; return v === 'nube' ? 'nube' : 'aparato'; },   // V20.20: el Bloc de notas, de entrada en la nube (para verlo en todos tus aparatos)
   uid(){ return (typeof Nube !== 'undefined' && Nube.user && Nube.user.emailVerified !== false) ? Nube.user.uid : null; },
   enNube(sec){ return this.donde(sec) === 'nube' && !!this.uid(); },
   conocidos(sec){ try{ return new Set(JSON.parse(lsGet('ph3-sync-' + sec) || '[]')); }catch(e){ return new Set(); } },
@@ -145,6 +145,39 @@ const Guardar = {
     try{ if(str) await NubeTrozos.poner('bloc', 'paq', { s:str, t }); else { await NubeTrozos.quitar('bloc', 'paq'); lsSet('ph3-sync-bloc', null); } }catch(e){ console.warn(e); }
   },
 
+  /* ---------- V20.20 · Bloc de notas (sin contraseña): cada bloc, un documento (en trozos si lleva fotos) ---------- */
+  escuchar_blocs(){
+    return NubeTrozos.escuchar('blocs', async nube => {
+      const L = await Bloc.leerLibres(), loc = L.blocs, con = this.conocidos('blocs'), out = [], subir = [];
+      let cambio = false;
+      for(const l of loc){
+        const c = nube[l.id];
+        if(c){ if((c.cambiado || 0) > (l.cambiado || 0)){ out.push(c); cambio = true; } else { out.push(l); if((l.cambiado || 0) > (c.cambiado || 0)) subir.push(l); } }
+        else if(con.has(l.id)) cambio = true;                 // se borró en otro aparato
+        else { out.push(l); subir.push(l); }
+      }
+      for(const [id, c] of Object.entries(nube)) if(!loc.some(l => l.id === id)){ out.push(c); cambio = true; }
+      this._nubeBlocs = Object.fromEntries(Object.entries(nube).map(([id, c]) => [id, c.cambiado || 0]));
+      if(cambio){
+        // nunca se queda sin ningún bloc por un borrado de otro aparato si aquí había algo escrito sin subir
+        L.blocs = out; if(!out.some(b => b.id === L.activo)) L.activo = out[0] ? out[0].id : null;
+        this._aplicando = true; try{ await Bloc.ponerLibresDeNube(L); }catch(e){ console.warn(e); } this._aplicando = false;
+        if(typeof Portada !== 'undefined') try{ Portada.pintar && Portada.pintar(); }catch(e){}
+      }
+      for(const l of subir){ try{ await NubeTrozos.poner('blocs', l.id, l); this._nubeBlocs[l.id] = l.cambiado || 0; }catch(e){ console.warn(e); } }
+      this.ponerConocidos('blocs', new Set([...Object.keys(nube), ...subir.map(x => x.id)]));
+    });
+  },
+  cambioBlocs(){
+    if(this._aplicando || !this.enNube('blocs')) return;
+    clearTimeout(this._tBlocs); this._tBlocs = setTimeout(async () => {
+      const L = await Bloc.leerLibres(), n = this._nubeBlocs || {}, con = this.conocidos('blocs');
+      for(const b of L.blocs){ if(n[b.id] !== (b.cambiado || 0)){ try{ await NubeTrozos.poner('blocs', b.id, b); n[b.id] = b.cambiado || 0; con.add(b.id); }catch(e){ console.warn(e); } } }
+      for(const id of Object.keys(n)) if(!L.blocs.some(b => b.id === id)){ await NubeTrozos.quitar('blocs', id).catch(() => {}); delete n[id]; con.delete(id); }
+      this._nubeBlocs = n; this.ponerConocidos('blocs', con);
+    }, 2000);
+  },
+
   /* ---------- Grabar: cada nota de voz, con su audio (en trozos) ---------- */
   escuchar_grabar(){
     return NubeTrozos.escuchar('grabaciones', async nube => {
@@ -176,7 +209,7 @@ const Guardar = {
   /* ---------- Cambiar de sitio (desde «Guardar» o Configuración) ---------- */
   async cambiar(sec, a, borrarNube){
     if(this.donde(sec) === a) return;
-    const col = { grabar:'grabaciones', escribir:'escritos', bloc:'bloc', hojas:'hojas' }[sec];
+    const col = { grabar:'grabaciones', escribir:'escritos', bloc:'bloc', hojas:'hojas', blocs:'blocs' }[sec];
     if(this._subs[sec]){ try{ this._subs[sec](); }catch(e){} this._subs[sec] = null; }
     this.ponerConocidos(sec, []); if(sec === 'bloc') lsSet('ph3-sync-bloc', null);
     if(a === 'aparato'){ if(borrarNube && this.uid()) await NubeTrozos.vaciar(col); lsSet('ph3-donde-' + sec, 'aparato'); }

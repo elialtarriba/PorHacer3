@@ -173,7 +173,7 @@ const Ajustes = {
 
 
   /* ---------- GUARDAR: nube o este aparato, para cada apartado ---------- */
-  DONDE: [['agenda','📒','Agenda'],['tickets','🧾','Tickets'],['gastos','💶','Gastos (de Tickets)'],['sitios','🏡','Sitios'],['listas','📝','Listas'],['grabar','🎙️','Grabar'],['escribir','✍️','Escribir'],['hojas','📊','Hojas de cálculo'],['bloc','🔒','Notas secretas']],
+  DONDE: [['agenda','📒','Agenda'],['tickets','🧾','Tickets'],['gastos','💶','Gastos (de Tickets)'],['sitios','🏡','Sitios'],['listas','📝','Listas'],['grabar','🎙️','Grabar'],['escribir','✍️','Escribir'],['hojas','📊','Hojas de cálculo'],['bloc','🔒','Notas secretas'],['blocs','📓','Bloc de notas']],
   dondeDe(k){ return k === 'listas' ? Listas.donde() : Guardar.NUEVOS[k] ? Guardar.donde(k) : Mio.donde(k); },
   p_donde(){
     const fila = ([k, ic, t]) => { const d = this.dondeDe(k);
@@ -240,7 +240,7 @@ const Ajustes = {
       await this.botonAparato(d); this.pintarMisAparatos();
     };
   },
-  nomDonde(sec){ return { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas' }[sec] || sec; },
+  nomDonde(sec){ return { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas', blocs:'el Bloc de notas' }[sec] || sec; },
   async aplicarDonde(sec, a, borrar){ if(Guardar.NUEVOS[sec]) await Guardar.cambiar(sec, a, borrar); else await Mio.cambiarDonde(sec, a, borrar); if(typeof Aparatos !== 'undefined') Aparatos.publicar(); },
   pintarAparatos(){
     const box = $('#gdAparatos'); if(!box) return;
@@ -284,7 +284,7 @@ const Ajustes = {
     this.pintarAparatos();
     $('#gdAparatos', cont).onclick = async e => { const b = e.target.closest('button'); if(!b) return; this.botonAparato(b.dataset); };
     $$('[data-donde] button', cont).forEach(b => b.onclick = async () => {
-      const sec = b.parentNode.dataset.donde, a = b.dataset.v, nom = { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas' }[sec], n = ['agenda','gastos','grabar','escribir'].includes(sec) ? '' : 'n';
+      const sec = b.parentNode.dataset.donde, a = b.dataset.v, nom = { agenda:'la Agenda', tickets:'los Tickets', gastos:'«' + Gastos.nombre() + '»', sitios:'los Sitios', listas:'las Listas', grabar:'Grabar', escribir:'Escribir', hojas:'las Hojas de cálculo', bloc:'las Notas secretas', blocs:'el Bloc de notas' }[sec], n = ['agenda','gastos','grabar','escribir','blocs'].includes(sec) ? '' : 'n';
       const ahora = this.dondeDe(sec); if(ahora === a) return;
       let borrar = false;
       if(a === 'aparato'){
@@ -350,7 +350,9 @@ const Ajustes = {
     const marca = Seguro.SECC.map(x => `<label class="check" style="margin-top:4px"><input type="checkbox" data-sg="${x.k}" checked><span class="caja"></span><span>${x.ico} ${x.t}</span></label>`).join('');
     return this.nota('💡 La app ya hace <b>sola</b> una copia de cada apartado cada día. Aun así, guarda de vez en cuando una copia en iCloud (por ejemplo en «Copies Seg»). <b>No subas nunca estos archivos a GitHub</b>: tienen tus datos.')
       + this.tarjeta('🛟 Copias automáticas', '<button class="btn-pri btn-ancho" id="sgAuto">🕒 Ver y recuperar</button>',
-          'Cada día, al abrir la app, se guarda sola una copia de Tareas, Listas, Agenda, Tickets, Sitios y Notas secretas: los últimos 14 días en este aparato y 10 días en tu cuenta. Si un día falta algo, recupéralo de aquí. (Las fotos y las grabaciones no van en estas copias.)')
+          'Cada día, al abrir la app, se guarda sola una copia de Tareas, Listas, Agenda, Tickets, Sitios, Notas secretas, Bloc de notas y Escribir: los últimos 14 días en este aparato y 10 días en tu cuenta. Si un día falta algo, recupéralo de aquí. (Las fotos y las grabaciones no van en estas copias.)')
+      + this.tarjeta('⚡ Copia rápida', `<div class="sg-rapidas">${[['sitios','🏡','Sitios'],['listas,agenda','📝','Listas y Agenda'],['tareas','✅','Tareas y Calendario'],[Seguro.SECC.map(x => x.k).join(),'💾','Todo']].map(([k, ic, t]) => `<button class="${k.includes(',') && k.split(',').length > 2 ? 'btn-pri' : 'btn-sec'}" data-sgr="${k}"><span>${ic}</span>${t}</button>`).join('')}</div>`,
+          'Un toque y se guarda solo ese apartado: si has cambiado algo de Sitios, guarda solo Sitios. «Todo» guarda <b>PorHacer_Todo_fecha.json</b>, con todos los apartados.')
       + this.tarjeta('💾 Hacer una copia', `<div class="gen-que">${marca}</div><div class="gen-btns"><button class="btn-pri" id="sgExp">⬇️ Guardar copia</button><button class="btn-sec" id="sgImp">⬆️ Recuperar de un archivo</button></div><input type="file" id="sgImpIn" accept=".json,application/json" hidden>`,
           'Con todo marcado se guarda <b>PorHacer_Todo_fecha.json</b>; si marcas solo un apartado, solo ese. Al recuperar eliges qué apartados y si <b>juntar</b> (nada se borra y <b>nada se repite</b>) o <b>dejarlo como en la copia</b>. También sirve para las copias de antes y para las de HOME.')
       + this.tarjeta('🧹 Quitar repetidos', '<button class="btn-sec btn-ancho" id="sgRep">🧹 Buscar repetidos</button>', 'Busca tickets, notas de la agenda, puntos de las listas, cosas de los sitios y tareas que estén dos veces. Te enseña cuántos hay antes de quitarlos.')
@@ -368,6 +370,7 @@ const Ajustes = {
     $('#sgAuto', cont).onclick = () => Seguro.verAutomaticas();
     $('#sgRep', cont).onclick = () => Seguro.quitarRepetidos();
     $('#sgExp', cont).onclick = ev => { const q = $$('[data-sg]', cont).filter(i => i.checked).map(i => i.dataset.sg); if(!q.length){ toast('Marca al menos un apartado'); return; } Seguro.exportar(q, ev.currentTarget); };
+    $$('[data-sgr]', cont).forEach(b => b.onclick = ev => Seguro.exportar(b.dataset.sgr.split(','), ev.currentTarget));
     $('#sgImp', cont).onclick = () => $('#sgImpIn', cont).click();
     $('#sgImpIn', cont).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) Seguro.importar(f); };
   },

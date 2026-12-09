@@ -16,9 +16,11 @@ const Seguro = {
     { k:'tickets', ico:'🧾', t:'Tickets (y Gastos)' },
     { k:'sitios',  ico:'🏡', t:'Sitios' },
     { k:'grabar',  ico:'🎙️', t:'Grabar' },
-    { k:'bloc',    ico:'🔒', t:'Notas secretas' }
+    { k:'bloc',    ico:'🔒', t:'Notas secretas' },
+    { k:'blocs',   ico:'📓', t:'Bloc de notas' },
+    { k:'escribir', ico:'✍️', t:'Escribir y Hojas de cálculo' }
   ],
-  AUTO: ['tareas', 'listas', 'agenda', 'tickets', 'sitios', 'bloc'],   // Grabar no: los audios ocupan demasiado
+  AUTO: ['tareas', 'listas', 'agenda', 'tickets', 'sitios', 'bloc', 'blocs', 'escribir'],   // Grabar no: los audios ocupan demasiado
   DIAS_APARATO: 14, DIAS_NUBE: 10,
   nombre(k){ const s = this.SECC.find(x => x.k === k); return s ? s.ico + ' ' + s.t : k; },
   espera(ms){ return new Promise(r => setTimeout(r, ms)); },
@@ -49,6 +51,15 @@ const Seguro = {
       return { sitios, fotos:o.ligero ? {} : this.fotosDe(sitios.flatMap(s => [...(s.fotos || []), s.fotoCasa, ...Object.values(s.cosas || {}).flatMap(c => c.fotos || [])])) }; }
     if(k === 'grabar'){ const g = []; for(const x of (await Completa.grabaciones())) g.push({ ...x, blob:await blobADatos(x.blob) }); return { grabaciones:g }; }
     if(k === 'bloc') return { paq:await Bloc.leerPaq().catch(() => null) };
+    if(k === 'blocs'){ if(Bloc.libre && Bloc.libres) try{ await Bloc.guardarLibre(); }catch(e){} return { libres:await Bloc.leerLibres() }; }
+    // V20.20 · Escribir y Hojas de cálculo también van en la copia de todo (antes no iban)
+    if(k === 'escribir'){
+      try{ if(typeof Escribir !== 'undefined' && Escribir.activa && Escribir.activa()) Escribir.guardarYa(); }catch(e){}
+      try{ if(typeof Celdas !== 'undefined' && Celdas.id && $('#vCeldas') && $('#vCeldas').classList.contains('activa')) Celdas.guardar(); }catch(e){}
+      const escritos = (typeof Escribir !== 'undefined' ? Escribir.lista() : []).filter(d => d && d.id && !Escribir.vacio(d));
+      const hojas = (typeof Celdas !== 'undefined' ? Celdas.lista() : []).filter(d => d && d.id);
+      return { escritos, hojas };
+    }
     return null;
   },
   // cuántas cosas hay (para enseñarlo)
@@ -61,9 +72,11 @@ const Seguro = {
     if(k === 'sitios') return (d.sitios || []).reduce((n, s) => n + 1 + Object.keys(s.cosas || {}).length, 0);
     if(k === 'grabar') return (d.grabaciones || []).length;
     if(k === 'bloc') return d.paq ? 1 : 0;
+    if(k === 'blocs') return ((d.libres && d.libres.blocs) || []).reduce((n, b) => n + ((b.datos && b.datos.hojas) || []).length, 0);
+    if(k === 'escribir') return (d.escritos || []).length + (d.hojas || []).length;
     return 0;
   },
-  unidad(k, n){ const u = { tareas:['tarea','tareas'], listas:['punto','puntos'], agenda:['nota','notas'], tickets:['ticket','tickets'], sitios:['sitio o cosa','sitios y cosas'], grabar:['grabación','grabaciones'], bloc:['bloc','bloc'] }[k]; return n + ' ' + (n === 1 ? u[0] : u[1]); },
+  unidad(k, n){ const u = { tareas:['tarea','tareas'], listas:['punto','puntos'], agenda:['nota','notas'], tickets:['ticket','tickets'], sitios:['sitio o cosa','sitios y cosas'], grabar:['grabación','grabaciones'], bloc:['bloc','bloc'], blocs:['hoja','hojas'], escribir:['documento','documentos'] }[k] || ['cosa', 'cosas']; return n + ' ' + (n === 1 ? u[0] : u[1]); },
 
   /* ================= PONER UN APARTADO (sin repetir) ================= */
   nuevo(a, b){ const t = x => (x && (x.cambiado || x.cambiada || x.actualizada || x.t || x.creado || x.creada)) || 0; return t(a) > t(b); },
@@ -136,12 +149,33 @@ const Seguro = {
         await Grabar.tx('readwrite', st => st.put({ ...g, blob:datosABlob(g.blob) })); if(typeof Guardar !== 'undefined') try{ Guardar.cambioGrabar({ ...g, blob:datosABlob(g.blob) }); }catch(e){} }
       await Grabar.cargar(); return;
     }
+    if(k === 'blocs'){
+      const blocs = (d.libres && d.libres.blocs) || []; if(!blocs.length && modo !== 'cambiar') return;
+      if(Bloc.libre && Bloc.libres) await Bloc.guardarLibre();
+      const L = await Bloc.leerLibres(); Bloc.juntarBlocs(L, blocs, modo === 'cambiar' ? 'cambiar' : 'juntar');
+      if(!L.blocs.some(b => b.id === L.activo)) L.activo = L.blocs[0] ? L.blocs[0].id : null;
+      await Bloc.escribirLibres(L);
+      if(Bloc.libre){ Bloc.libres = L; const b = Bloc.blocActual(); if(b){ Bloc.datos = b.datos; Bloc.hoja = null; Bloc.mostrar(); Bloc.pintarLibres(); } }
+      return;
+    }
+    if(k === 'escribir'){
+      // juntar: lo que falta se añade y, si está en los dos sitios, se queda el más nuevo · cambiar: como en la copia
+      const unir = (mios, copia) => { if(modo === 'cambiar') return (copia || []).map(x => ({ ...x }));
+        const out = (mios || []).map(x => ({ ...x })), idx = {}; out.forEach((x, i) => { if(x && x.id) idx[x.id] = i; });
+        for(const x of copia || []){ if(!x || !x.id) continue; if(idx[x.id] == null) out.push({ ...x }); else if((x.cambiado || 0) > (out[idx[x.id]].cambiado || 0)) out[idx[x.id]] = { ...x }; }
+        return out; };
+      if(d.escritos && typeof Escribir !== 'undefined'){ try{ if(Escribir.activa && Escribir.activa()) Escribir.guardarYa(); }catch(e){}
+        Escribir.ponerLista(unir(Escribir.lista(), d.escritos)); try{ if(Escribir.activa && Escribir.activa()) Escribir.cargar(); }catch(e){} }
+      if(d.hojas && typeof Celdas !== 'undefined') Celdas.ponerLista(unir(Celdas.lista(), d.hojas));
+      return;
+    }
     if(k === 'bloc'){ if(!d.paq) return; const ya = await Bloc.leerPaq().catch(() => null); if(!ya || modo === 'cambiar') await Bloc.ponerPaq(d.paq); return; }
   },
 
   /* ================= EXPORTAR / IMPORTAR ARCHIVOS ================= */
   async exportar(secs, boton){
-    if(this.ocupado) return; this.ocupado = true;
+    if(this.ocupado){ toast('⏳ Ya se está preparando una copia: espera a que salga la ventana «Copia preparada»', null, null, 3500); return; }
+    this.ocupado = true;
     const txt0 = boton && boton.textContent; if(boton) boton.disabled = true;
     try{
       const c = { app:'PorHacer3', tipo:'copia-segura', v:1, fecha:new Date().toISOString(), version:VERSION, secciones:{} };
@@ -151,9 +185,27 @@ const Seguro = {
       const todo = secs.length === this.SECC.length, nom = 'PorHacer_' + (todo ? 'Todo' : secs.map(capital).join('_')) + '_' + hoyIso() + '.json';
       const lista = secs.map(k => `<li>${this.nombre(k)} · <b>${this.unidad(k, this.contar(k, c.secciones[k]))}</b></li>`).join('');
       await popup({ tit:'💾 Copia preparada', html:`<ul class="cc-lista">${lista}</ul><p>${esc(tamTxt(blob.size))} · Pulsa <b>Guardar copia</b> y guárdala en iCloud Drive (por ejemplo en la carpeta «Copies Seg»).</p><p class="aj-ayuda">No subas nunca este archivo a GitHub: lleva tus datos.</p>`,
-        botones:[{ txt:'Cerrar', val:false }, { txt:'💾 Guardar copia', cls:'btn-pri', val:() => { descargar(blob, nom); return true; } }] });
+        botones:[{ txt:'Cerrar', val:false }, { txt:'💾 Guardar copia', cls:'btn-pri', val:() => { this.guardarArchivo(blob, nom); return true; } }] });
     }catch(e){ console.error(e); popAviso('No se pudo hacer la copia', e.message || String(e)); }
     finally{ this.ocupado = false; if(boton){ boton.disabled = false; boton.textContent = txt0; } }
+  },
+  /* V20.20 · Guardar el archivo de la copia. En el iPhone/iPad (sobre todo con la app en la pantalla de inicio) el
+     «descargar» de siempre a veces no hacía nada: ahora sale la hoja de Compartir, con «Guardar en Archivos». */
+  guardarArchivo(blob, nom){
+    let file = null; try{ file = new File([blob], nom, { type:'application/json' }); }catch(e){}
+    const movil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    if(file && movil && navigator.canShare && navigator.share){
+      let puede = false; try{ puede = navigator.canShare({ files:[file] }); }catch(e){}
+      if(puede){
+        navigator.share({ files:[file], title:nom })
+          .then(() => toast('💾 Copia «' + nom + '» lista. Si elegiste «Guardar en Archivos», está en la carpeta que escogiste', null, null, 5000))
+          .catch(e => { if(e && e.name === 'AbortError') toast('No se ha guardado la copia (cancelado). Pulsa otra vez «Guardar copia» si la quieres', null, null, 4500);
+                        else { descargar(blob, nom); toast('💾 Copia «' + nom + '» descargada', null, null, 4000); } });
+        return;
+      }
+    }
+    descargar(blob, nom);
+    toast('💾 Copia «' + nom + '» guardada (mira en Descargas)', null, null, 4500);
   },
   // Convierte cualquier copia (nueva o de las de antes) a apartados
   aSecciones(c){
@@ -170,6 +222,8 @@ const Seguro = {
       deMio(c.mio);
       if(c.grabaciones && c.grabaciones.length) s.grabar = { grabaciones:c.grabaciones };
       if(c.bloc) s.bloc = { paq:c.bloc };
+      // V20.20: los escritos y las hojas de cálculo de las copias completas de antes
+      try{ const ls = c.ls || {}, e = JSON.parse(ls['ph3-escritos'] || '[]'), h = JSON.parse(ls['ph3-hojas'] || '[]'); if(e.length || h.length) s.escribir = { escritos:e, hojas:h }; }catch(e){}
       return s;
     }
     if(c.tipo === 'copia-mia'){ deMio(c); return s; }
@@ -218,7 +272,7 @@ const Seguro = {
   listo(k){
     if(k === 'tareas') return !(typeof Nube !== 'undefined' && Nube.user) || Nube.listos >= 2;
     if(k === 'listas') return !!Listas._iniciado && (Listas.modo !== 'nube' || Listas.datos.length > 0);
-    if(k === 'bloc') return true;
+    if(k === 'bloc' || k === 'blocs') return true;
     const col = k === 'tickets' ? 'tickets' : k;
     return !!Mio._listo && !Mio._ocupado && (!Mio.enNube(col) || !!(Mio._servidor || {})[col]);
   },

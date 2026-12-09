@@ -46,7 +46,8 @@ const Portada = {
     { k:'web1',    t:'Personal',   ico:'web',        c:'var(--accent)' },
     { k:'web2',    t:'Personal 2', ico:'web',        c:'var(--dark)' },
     { k:'manual',  t:'Manual',     ico:'manual',     c:'var(--accent)' },
-    { k:'hoja',    t:'Hoja de cálculo', ico:'hoja',  c:'var(--dark)' }
+    { k:'hoja',    t:'Hoja de cálculo', ico:'hoja',  c:'var(--dark)' },
+    { k:'blocn',   t:'Bloc de notas', ico:'blocn',   c:'var(--accent)' }
   ],
   saludo(){
     const h = new Date().getHours(), n = (typeof Nube !== 'undefined' && Nube.perfil && Nube.perfil.nombre) || '';
@@ -63,6 +64,7 @@ const Portada = {
   },
   info(k){
     const hoy = hoyIso(), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    if(k === 'blocn'){ const n = (Bloc.libres && Bloc.libres.blocs.length) || +(lsGet('ph3-blocs-n') || 0); return n ? pl(n, 'bloc', 'blocs') + ' · sin contraseña' : 'Notas sin contraseña'; }
     try{
       if(k === 'tareas'){
         const pend = App.tareas.filter(t => !colDe(t.colId).hecha);
@@ -142,7 +144,7 @@ const Portada = {
       this._hRej = hRej;
     }
     $('#poCajaSitio').innerHTML = '';
-    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else this.entrarEn(b.dataset.ir, b); });
+    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else this.entrarEn(b.dataset.ir, b); });
     $('#vPortada [data-conf]').onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; const b = e.currentTarget; b.classList.add('girando'); setTimeout(() => { b.classList.remove('girando'); Ajustes.abrir(); }, 420); };
     const bc = $('#vPortada [data-bloc]'); if(bc) bc.onclick = () => { if(Date.now() - (this._soltado || 0) < 600) return; this.abrirCaja(bc); };
     if(entrar){ const v = $('#vPortada'); v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra'); clearTimeout(this._tEntra); this._tEntra = setTimeout(() => v.classList.remove('entra'), 1600); }   // la animación de entrada, una sola vez
