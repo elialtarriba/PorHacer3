@@ -47,7 +47,8 @@ const Portada = {
     { k:'web2',    t:'Personal 2', ico:'web',        c:'var(--dark)' },
     { k:'manual',  t:'Manual',     ico:'manual',     c:'var(--accent)' },
     { k:'hoja',    t:'Hoja de cálculo', ico:'hoja',  c:'var(--dark)' },
-    { k:'blocn',   t:'Bloc de notas', ico:'blocn',   c:'var(--accent)' }
+    { k:'blocn',   t:'Bloc de notas', ico:'blocn',   c:'var(--accent)' },
+    { k:'traduce', t:'Traducción', ico:'traduce', c:'var(--dark)' }
   ],
   saludo(){
     const h = new Date().getHours(), n = (typeof Nube !== 'undefined' && Nube.perfil && Nube.perfil.nombre) || '';
@@ -64,6 +65,7 @@ const Portada = {
   },
   info(k){
     const hoy = hoyIso(), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    if(k === 'traduce') return 'Habla y traduce · 🇪🇸 🏳️ 🇬🇧';
     if(k === 'blocn'){ const n = (Bloc.libres && Bloc.libres.blocs.length) || +(lsGet('ph3-blocs-n') || 0); return n ? pl(n, 'bloc', 'blocs') + ' · sin contraseña' : 'Notas sin contraseña'; }
     try{
       if(k === 'tareas'){
@@ -144,7 +146,7 @@ const Portada = {
       this._hRej = hRej;
     }
     $('#poCajaSitio').innerHTML = '';
-    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else this.entrarEn(b.dataset.ir, b); });
+    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else if(b.dataset.ir === 'traduce') Traduce.abrir(); else this.entrarEn(b.dataset.ir, b); });
     $('#vPortada [data-conf]').onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; const b = e.currentTarget; b.classList.add('girando'); setTimeout(() => { b.classList.remove('girando'); Ajustes.abrir(); }, 420); };
     const bc = $('#vPortada [data-bloc]'); if(bc) bc.onclick = () => { if(Date.now() - (this._soltado || 0) < 600) return; this.abrirCaja(bc); };
     if(entrar){ const v = $('#vPortada'); v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra'); clearTimeout(this._tEntra); this._tEntra = setTimeout(() => v.classList.remove('entra'), 1600); }   // la animación de entrada, una sola vez
@@ -641,7 +643,9 @@ const Webs = {
     // iPhone/iPad con la app instalada: una web sin «https» se queda en blanco dentro de la app → se abre en Safari
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const pwa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
-    if(ios && pwa && /^http:\/\//i.test(u)){
+    // V20.21: en el iPhone/iPad con la app en la pantalla de inicio, TODAS las webs se abren en Safari de verdad
+    // (dentro de la app, algunas webs — de empresa, con inicio de sesión o que no se dejan abrir «dentro» de otra — se quedaban en blanco)
+    if(ios && pwa){
       if(w.clave || w.usuario) toast((w.usuario ? '👤 ' + w.usuario + ' · ' : '') + (w.clave ? '🔑 Contraseña copiada: pégala al entrar' : ''), null, null, 6000);
       location.href = 'x-safari-' + u;
       setTimeout(() => { if(document.hidden) return;   // si Safari no se ha abierto, se ofrece abrirla aquí

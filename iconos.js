@@ -166,6 +166,14 @@ const ICO = {
   </svg>`,
 
   // V20.20 · Bloc de notas (sin contraseña): libreta con espiral, líneas y un lápiz rojo
+  traduce: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="6" y="9" width="32" height="26" rx="7" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
+    <path d="M14 35l-3 9 10-9" fill="#fff" stroke="var(--dark)" stroke-width="4" stroke-linejoin="round"/>
+    <text x="22" y="28" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="15" fill="var(--dark)">Aa</text>
+    <rect x="26" y="25" width="32" height="26" rx="7" fill="var(--accent)" stroke="#fff" stroke-width="3"/>
+    <path d="M50 51l3 9-10-9" fill="var(--accent)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="42" y="44" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="15" fill="#fff">文</text>
+  </svg>`,
   blocn: `<svg viewBox="0 0 64 64" aria-hidden="true">
     <rect x="12" y="8" width="38" height="49" rx="8" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
     <g fill="none" stroke="var(--dark)" stroke-width="3" stroke-linecap="round"><path d="M18 4.5v8M26 4.5v8M34 4.5v8M42 4.5v8"/></g>

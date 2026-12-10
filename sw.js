@@ -1,7 +1,7 @@
 // PorHacer3 · service worker: la app funciona sin conexión
-const CACHE = 'porhacer3-v215';
+const CACHE = 'porhacer3-v218';
 const ARCHIVOS = [
-  './', './index.html', './manifest.json', './estilos.css?v=209', './estilos3.css?v=209',
+  './', './index.html', './manifest.json', './traductor.js?v=217', './estilos.css?v=209', './estilos3.css?v=209',
   './i18n.js?v=209', './iconos.js?v=209', './iconos-home.js?v=209', './mio.js?v=209', './agenda.js?v=209', './tickets.js?v=209', './gastos.js?v=209', './guardar.js?v=209', './aparatos.js?v=209', './pdfvisor.js?v=209', './sitios.js?v=209', './grabar.js?v=209', './estudio.js?v=209', './escribir.js?v=209', './celdas.js?v=209', './documentos.js?v=209', './edicion.js?v=209', './portada.js?v=209', './temas.js?v=209', './db.js?v=209', './firebase-config.js?v=209', './email-config.js?v=209', './nube.js?v=209',
   './correo.js?v=209', './audio.js?v=209', './fiesta.js?v=209', './avisos.js?v=209', './bloc.js?v=209', './listas.js?v=209', './listas.png', './lame.min.js', './html2canvas.min.js', './jspdf.min.js', './pdf6.min.js?v=209', './pdf6.worker.min.js?v=209',
   './fotos.js?v=209', './videos.js?v=209', './voz.js?v=209', './calendario.js?v=209', './ajustes.js?v=209',

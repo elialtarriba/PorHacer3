@@ -561,7 +561,7 @@ function verPdf(hojas, blob, nombre, op){
     : `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>`)
     + `
     <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => op && op.zonas ? `<div class="vpd-hoja"><img src="${h}" alt="Hoja ${i + 1}" draggable="false">${op.zonas.filter(z => z.hoja === i).map(z => `<button class="vpd-toca" data-toca="${esc(z.k)}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%" aria-label="Ver"></button>`).join('')}</div>` : `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
-    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir ? 'Así saldrá en el papel. «🖨 Imprimir» y elige la impresora (si no sale, «📤 PDF» › Imprimir)' : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
+    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir ? 'Así saldrá en el papel. Toca «🖨 Imprimir» y elige la impresora' : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
   document.body.appendChild(v);
   const zonaImp = prepararImpresion(hojas, nombre, op && op.horizontal);   // V20.20: listo para imprimir al momento
   const zona = $('.vpd-zona', v), hs = $('.vpd-hojas', v); let k = 1;
@@ -587,7 +587,16 @@ function verPdf(hojas, blob, nombre, op){
     const b = e.target.closest('.vpd-b'); if(!b) return;
     if('x' in b.dataset) cerrarV();
     else if('mas' in b.dataset) zoom(k * 1.4); else if('menos' in b.dataset) zoom(k / 1.4);
-    else if('imp' in b.dataset) zonaImp.imprimir();
+    else if('imp' in b.dataset){
+      // V20.21: en el iPhone y el iPad, la app de la pantalla de inicio no puede abrir la ventana de imprimir (no hacía nada).
+      // Se abre la hoja de Compartir con el PDF: ahí está «Imprimir», que deja elegir la impresora.
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const file = new File([blob], nombre, { type:'application/pdf' });
+      if(ios && navigator.canShare && navigator.canShare({ files:[file] })){
+        toast('🖨 En la hoja que sale, baja y toca «Imprimir»', null, null, 5000);
+        try{ await navigator.share({ files:[file], title:nombre }); }catch(err){ if(err.name !== 'AbortError') zonaImp.imprimir(); }
+      } else zonaImp.imprimir();
+    }
     else if('g' in b.dataset){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){

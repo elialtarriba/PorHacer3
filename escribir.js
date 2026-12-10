@@ -21,11 +21,13 @@ const Escribir = {
     $('#esTitulo').value = d.titulo || '';
     $('#esTexto').innerHTML = htmlSeguro(d.html);
     this.figs = JSON.parse(JSON.stringify(d.figs || [])); this.sel = null; this.hf = d.hf ? JSON.parse(JSON.stringify(d.hf)) : null; this.orient = d.orient || 'v'; this.tabs = (d.tabs || []).slice();
+    this.portada = d.portada ? JSON.parse(JSON.stringify(d.portada)) : null;   // V20.21
+    if(this.conPortada()) this.recursos().then(() => { this.paginar(); $('#esHojas') && ($('#esHojas').dataset.k = ''); this.paginar(); this.prepararPortadaJpg(); }).catch(() => {}); else this.prepararPortadaJpg();
     this.pintarFigs(); this.contar();
     requestAnimationFrame(() => { this.migrar(); this.paginar(); });
   },
   // ¿está vacío? (sin título, sin texto, sin fotos ni figuras)
-  vacio(d){ return !d || (!(d.titulo || '').trim() && !(d.figs || []).length && !/<img/i.test(d.html || '') && !(new DOMParser().parseFromString(d.html || '', 'text/html').body.textContent || '').replace(/[\s\u200b]/g, '')); },
+  vacio(d){ return !d || (!(d.portada && d.portada.on) && !(d.titulo || '').trim() && !(d.figs || []).length && !/<img/i.test(d.html || '') && !(new DOMParser().parseFromString(d.html || '', 'text/html').body.textContent || '').replace(/[\s\u200b]/g, '')); },
   nuevo(silencio){
     this.guardarYa();
     const d = { id:nuevoId('es'), titulo:'', html:'', creado:Date.now(), cambiado:Date.now() };
@@ -38,9 +40,9 @@ const Escribir = {
     clearTimeout(this._t);
     const l = this.lista(), d = l.find(x => x.id === this.id); if(!d || !$('#esTexto')) return;
     const html = this.htmlLimpio(), tit = $('#esTitulo').value.trim(), figs = JSON.stringify(this.figs || []);
-    const hf = JSON.stringify(this.hf || null), extra = JSON.stringify([this.orient || 'v', this.tabs || []]);
-    if(d.html === html && (d.titulo || '') === tit && JSON.stringify(d.figs || []) === figs && JSON.stringify(d.hf || null) === hf && JSON.stringify([d.orient || 'v', d.tabs || []]) === extra) { if(!Voz.activo) $('#esEstado').textContent = '✓ Guardado'; return; }
-    d.html = html; d.titulo = tit; d.figs = JSON.parse(figs); d.hf = JSON.parse(hf); d.orient = this.orient || 'v'; d.tabs = (this.tabs || []).slice(); d.cambiado = Date.now(); this.ponerLista(l);
+    const hf = JSON.stringify(this.hf || null), extra = JSON.stringify([this.orient || 'v', this.tabs || []]), por = JSON.stringify(this.portada || null);
+    if(d.html === html && (d.titulo || '') === tit && JSON.stringify(d.figs || []) === figs && JSON.stringify(d.hf || null) === hf && JSON.stringify([d.orient || 'v', d.tabs || []]) === extra && JSON.stringify(d.portada || null) === por) { if(!Voz.activo) $('#esEstado').textContent = '✓ Guardado'; return; }
+    d.html = html; d.titulo = tit; d.figs = JSON.parse(figs); d.hf = JSON.parse(hf); d.orient = this.orient || 'v'; d.tabs = (this.tabs || []).slice(); d.portada = JSON.parse(por); if(!d.portada) delete d.portada; d.cambiado = Date.now(); this.ponerLista(l);
     if(!Voz.activo) $('#esEstado').textContent = '✓ Guardado';
   },
   contar(){ const t = ($('#esTexto').innerText || '').trim(); const n = t ? t.split(/\s+/).length : 0; this._palabras = n + (n === 1 ? ' palabra' : ' palabras'); this.pintarPagina(); },
@@ -119,13 +121,13 @@ const Escribir = {
   paginar(){
     const T = $('#esTexto'), P = $('#esPapel'); if(!T || !P || !this.activa()) return;
     const { W, H, G } = this.medidas(), paso = H + G, { M, MB } = this.margenes();
-    T.style.paddingTop = M + 'px'; T.style.paddingBottom = MB + 'px'; T.style.paddingLeft = T.style.paddingRight = this.LAT + 'px';
+    T.style.paddingTop = (M + (this.conPortada() ? paso : 0)) + 'px'; T.style.paddingBottom = MB + 'px'; T.style.paddingLeft = T.style.paddingRight = this.LAT + 'px';
     P.style.width = W + 'px';
     this.ajustarTabs(T, W / this.anchoCm());
     const n = Math.max(this.saltos(T, H, paso, M, MB), ...this.figs.map(f => Math.ceil((this.caja(f).y + this.caja(f).h + MB) / paso)));
     this._paginas = n; P.style.minHeight = (n * paso - G) + 'px';
-    const hs = $('#esHojas'), clave = H + '|' + n + '|' + JSON.stringify(this.hf || null) + this.orient;
-    if(hs.dataset.k !== clave){ hs.dataset.k = clave; hs.innerHTML = Array.from({ length:n }, (_, i) => `<div class="es-pag" style="top:${i * paso}px;height:${H}px">${this.hojaHF(i)}</div>`).join(''); }
+    const hs = $('#esHojas'), clave = H + '|' + n + '|' + JSON.stringify(this.hf || null) + this.orient + '|' + JSON.stringify(this.portada || null);
+    if(hs.dataset.k !== clave){ hs.dataset.k = clave; hs.innerHTML = Array.from({ length:n }, (_, i) => `<div class="es-pag" style="top:${i * paso}px;height:${H}px">${this.hojaHF(i, W)}</div>`).join(''); }
     this.reglas(W, H, n);
     this.ajustarVista();
     this.pintarPagina();
@@ -252,7 +254,8 @@ const Escribir = {
     return { M:arr ? 140 : this.LAT, MB:abj ? 140 : this.LAT };   // V20.20: igual que al imprimir (94/124 px en una hoja de 794)
   },
   // lo que lleva cada hoja: cabecera, pie y número (o, sin cabecera ni pie, solo el número de guía, que no se imprime)
-  hojaHF(i){
+  hojaHF(i, ancho){
+    if(i === 0 && this.conPortada()) return this.portadaHtml(this.portada, ancho || this.anchoA4());   // V20.21: la portada, sin cabecera ni pie
     const h = this.hf || {};
     if(!h.on) return `<span class="es-guia">${i + 1}</span>`;
     if(i === 0 && h.primera === false) return '';
@@ -455,7 +458,8 @@ const Escribir = {
     const at = document.createElement('div'); at.className = 'es-capa es-atras';
     const de = document.createElement('div'); de.className = 'es-capa es-delante';
     const tx = T.cloneNode(true); tx.removeAttribute('id'); tx.removeAttribute('contenteditable');
-    tx.style.cssText = `padding:${M}px ${LAT}px ${MB}px;font-size:16px`;
+    const PT = this.conPortada() ? HA : 0;   // V20.21: con portada, el texto empieza en la hoja 2
+    tx.style.cssText = `padding:${M + PT}px ${LAT}px ${MB}px;font-size:16px`;
     tx.querySelectorAll('[style*="font-size"]').forEach(el => { const px = parseFloat(el.style.fontSize); if(px) el.style.fontSize = (px * fz).toFixed(1) + 'px'; });
     papel.append(hs, at, tx, de); marco.appendChild(papel); document.body.appendChild(marco);
     try{
@@ -466,12 +470,13 @@ const Escribir = {
       const hijosT = [...T.children], hijosC = [...tx.children], padT = parseFloat(getComputedStyle(T).paddingLeft) || 18;
       for(const f of this.figs || []){
         let k = -1; hijosT.forEach((c, i) => { if(c.offsetTop <= f.y + 2) k = i; });
-        const baseT = k >= 0 ? hijosT[k].offsetTop : (parseFloat(T.style.paddingTop) || 0), baseC = k >= 0 && hijosC[k] ? hijosC[k].offsetTop : M;
+        const baseT = k >= 0 ? hijosT[k].offsetTop : (parseFloat(T.style.paddingTop) || 0), baseC = k >= 0 && hijosC[k] ? hijosC[k].offsetTop : M + PT;
         const g = { ...f, x:LAT + (f.x - padT) * fz, y:baseC + (f.y - baseT) * fz, w:f.w * fz, h:f.h * fz };
         const el = document.createElement('div'); el.className = 'es-fg'; this.estiloFig(el, g); (f.capa === 'detras' ? at : de).appendChild(el);
       }
-      hs.innerHTML = Array.from({ length:n }, (_, i) => `<div class="es-pag" style="top:${i * HA}px;height:${HA}px">${this.hojaHF(i)}</div>`).join('');
+      hs.innerHTML = Array.from({ length:n }, (_, i) => `<div class="es-pag" style="top:${i * HA}px;height:${HA}px">${this.hojaHF(i, A)}</div>`).join('');
       hs.querySelectorAll('.es-guia').forEach(x => x.remove());
+      if(this.conPortada()) await this.portadaLista(hs);
       papel.style.minHeight = (n * HA) + 'px';
       const hojas = [];
       for(let i = 0; i < n; i++){
@@ -1211,7 +1216,10 @@ const Escribir = {
       botones:[{ txt:'Cancelar', val:null }, { txt:'📄 Guardar', cls:'btn-pri', val:c => limpio($('#esNomArch', c).value) || nom0 }],
       alAbrir:c => { const i = $('#esNomArch', c); setTimeout(() => { i.focus(); i.select(); }, 250); i.onkeydown = e => { if(e.key === 'Enter') $('#popBtns .btn-pri').click(); }; } });
     if(!nom) return false;
-    const blob = new Blob([DocxSimple.crear(nom, $('#esTexto'), this.figs, $('#esPapel'), this.hf, this.orient, this.tabs)], { type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    let porImg = null; if(this.conPortada()){ toast('📕 Preparando la portada…', null, null, 20000); try{ porImg = await this.portadaJpg(); }catch(e){ console.warn(e); } $('#toast').classList.remove('ver'); }
+    DocxSimple._portada = porImg;
+    const hfD = porImg && this.hf && this.hf.on ? { ...this.hf, primera:false } : this.hf;
+    const blob = new Blob([DocxSimple.crear(nom, $('#esTexto'), this.figs, $('#esPapel'), hfD, this.orient, this.tabs)], { type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     const archivo = nom + '.docx';
     try{
       const f = new File([blob], archivo, { type:blob.type });
@@ -1230,6 +1238,192 @@ const Escribir = {
     this.cargar();
     toast('📄 «' + archivo + '» guardado y quitado de la app', 'Deshacer', () => {
       const l2 = this.lista().filter(x => !(x.id === this.id && this.vacio(x))); l2.push(copia); this.ponerLista(l2); this.id = copia.id; this.cargar(); toast('↩️ El escrito vuelve a estar aquí'); }, 8000);
+  },
+
+  /* ---------- V20.21 · PORTADA: la primera hoja, sin cabecera ni pie, con una portada de serie, tu foto o en blanco,
+     y un título grande con letra redondeada (Fredoka), del color y tamaño que quieras ---------- */
+  PORTADAS: [
+    { k:'p1', src:'portada1.jpg', nom:'Industria', color:'#ffffff', pos:'arriba', tam:96, mTop:170, letra:'montserrat' },
+    { k:'p2', src:'portada2.jpg', nom:'Cintas', color:'#0f4c5c', pos:'centro', tam:92, letra:'playfair' },
+    { k:'p3', src:'portada3.jpg', nom:'Buenas ideas', color:'#111111', pos:'arriba', tam:92, caja:'color', cajaCol:'#ffd60a', letra:'anton' },
+    { k:'p4', src:'portada4.jpg', nom:'Antaño', color:'#e8c372', pos:'arriba', tam:92, mTop:210, letra:'cinzel' },
+    { k:'p5', src:'portada5.jpg', nom:'Ideas', color:'#0f4c5c', pos:'arriba', tam:88, caja:'color', cajaCol:'#ffe14d', mTop:90, letra:'anton' },
+    { k:'p6', src:'portada6.jpg', nom:'Alegría', color:'#0f5c55', pos:'arriba', tam:96, mTop:90, letra:'playfair' },
+    { k:'p7', src:'portada7.jpg', nom:'Memorias', color:'#6b4226', pos:'arriba', tam:84, mTop:230, letra:'cinzel' },
+    { k:'p8', src:'portada8.jpg', nom:'Recuerdos', color:'#3d3a36', pos:'arriba', tam:120, mTop:60, letra:'vibes' },
+    { k:'p9', src:'portada9.jpg', nom:'Pensar', color:'#333333', pos:'arriba', tam:110, mTop:80, letra:'dancing' },
+    { k:'p10', src:'portada10.jpg', nom:'Pensar en color', color:'#1f5f6b', pos:'arriba', tam:110, mTop:80, letra:'dancing' },
+    { k:'p11', src:'portada11.jpg', nom:'English', color:'#14594a', pos:'arriba', tam:112, mTop:70, letra:'dancing' },
+    { k:'p12', src:'portada12.jpg', nom:'Laberinto', color:'#1f6f78', pos:'arriba', tam:100, mTop:22, letra:'vibes' },
+    { k:'p13', src:'portada13.jpg', nom:'Empieza aquí', color:'#333333', pos:'arriba', tam:128, mTop:110, letra:'vibes' },
+    { k:'p14', src:'portada14.jpg', nom:'Marco verde', color:'#00706f', pos:'centro', tam:104, letra:'fredoka' }
+  ],
+  // tipos de letra del título (archivos letra-*.woff2, libres OFL): cada portada trae el que se parece al de su imagen
+  LETRAS_POR: [
+    { k:'fredoka', fam:"'Fredoka'", w:600, nom:'Redondeada' },
+    { k:'montserrat', fam:"'LetraMontserrat'", w:600, nom:'Moderna' },
+    { k:'playfair', fam:"'LetraPlayfair'", w:700, nom:'Elegante' },
+    { k:'cinzel', fam:"'LetraCinzel'", w:600, nom:'Clásica' },
+    { k:'anton', fam:"'LetraAnton'", w:400, nom:'Gruesa' },
+    { k:'dancing', fam:"'LetraDancing'", w:600, nom:'Caligrafía' },
+    { k:'vibes', fam:"'LetraVibes'", w:400, nom:'Caligrafía fina' },
+    { k:'caveat', fam:"'LetraCaveat'", w:600, nom:'A mano' }
+  ],
+  letraPor(k){ return this.LETRAS_POR.find(x => x.k === k) || this.LETRAS_POR[0]; },
+  COLORES_POR: ['#ffffff','#111111','#e63946','#f77f00','#ffd60a','#2a9d8f','#00b4d8','#0f4c5c','#3a0ca3','#9d4edd','#e8c372','#6b4226'],
+  /* Las 14 portadas y las 8 letras van juntas en UN archivo (portadas.bin): se descarga la primera vez que hace falta
+     y después la app lo guarda para usarlo sin internet. */
+  LETRAS_ARCH: { 'fredoka.woff2':["Fredoka",600], 'letra-montserrat.woff2':["LetraMontserrat",600], 'letra-playfair.woff2':["LetraPlayfair",700], 'letra-cinzel.woff2':["LetraCinzel",600],
+    'letra-anton.woff2':["LetraAnton",400], 'letra-dancing.woff2':["LetraDancing",600], 'letra-vibes.woff2':["LetraVibes",400], 'letra-caveat.woff2':["LetraCaveat",600] },
+  recursos(){
+    if(this._rec) return this._rec;
+    this._url = {};
+    this._rec = (async () => {
+      const r = await fetch('portadas.bin?v=1'); if(!r.ok) throw new Error('portadas.bin ' + r.status);
+      const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true);
+      const idx = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
+      let css = ''; const letras = [];
+      for(const [nom, [o, l]] of Object.entries(idx)){
+        const trozo = buf.slice(base + o, base + o + l);
+        if(/\.jpg$/.test(nom)) this._url[nom] = URL.createObjectURL(new Blob([trozo], { type:'image/jpeg' }));
+        else if(this.LETRAS_ARCH[nom]){ const [fam, w] = this.LETRAS_ARCH[nom], u = URL.createObjectURL(new Blob([trozo], { type:'font/woff2' }));
+          css += `@font-face{font-family:'${fam}';font-style:normal;font-weight:${w};font-display:swap;src:url('${u}') format('woff2')}\n`; letras.push(w + ' 40px "' + fam + '"'); }
+      }
+      // como regla de estilo (no con FontFace): así también la ve la copia que hace html2canvas al pasar la portada a imagen
+      const st = document.createElement('style'); st.id = 'porLetras'; st.textContent = css; document.head.appendChild(st);
+      try{ await Promise.all(letras.map(f => document.fonts.load(f))); }catch(e){}
+      return true;
+    })().catch(e => { console.warn(e); this._rec = null; throw e; });
+    return this._rec;
+  },
+  src(s){ return (this._url && this._url[s.src]) || s.src; },
+  conPortada(){ return !!(this.portada && this.portada.on); },
+  P0(){ const s = this.PORTADAS[0]; return { on:true, letra:s.letra || 'fredoka', fondo:s.k, titulo:($('#esTitulo') && $('#esTitulo').value.trim()) || 'Título', sub:'', color:s.color, tam:s.tam, pos:s.pos, caja:'no', cajaCol:'#ffffff', fotoTam:80, fotoPos:'centro', llenar:false }; },
+  serie(k){ return this.PORTADAS.find(x => x.k === k); },
+  portadaHtml(p, ancho){
+    const z = ancho / 794, px = v => (v * z).toFixed(1) + 'px', s = this.serie(p.fondo);
+    let fondo = '';
+    if(s) fondo = `<img class="es-por-img" src="${this.src(s)}" alt="" style="left:0;top:0;width:100%;height:100%">`;
+    else if(p.fondo === 'foto' && p.img){
+      if(p.llenar) fondo = `<img class="es-por-img es-por-llena" src="${p.img}" alt="" style="left:0;top:0;width:100%;height:100%;object-fit:cover">`;
+      else { const w = Math.max(10, Math.min(100, +p.fotoTam || 80)), hp = w * (p.ratio || 0.75) * 794 / 1123;
+        const top = p.fotoPos === 'arriba' ? 6 : p.fotoPos === 'abajo' ? 94 - hp : (100 - hp) / 2;
+        fondo = `<img class="es-por-img" src="${p.img}" alt="" style="left:${(100 - w) / 2}%;top:${Math.max(0, top)}%;width:${w}%;height:${Math.min(100, hp)}%">`; }
+    }
+    const L = this.letraPor(p.letra || 'fredoka');
+    const caja = p.caja === 'clara' ? 'rgba(255,255,255,.86)' : p.caja === 'oscura' ? 'rgba(0,0,0,.58)' : p.caja === 'color' ? (p.cajaCol || '#ffffff') : '';
+    const tit = esc(p.titulo || '').replace(/\n/g, '<br>'), sub = esc(p.sub || '');
+    const t = tit || sub ? `<div class="es-por-caja" style="${caja ? `background:${caja};padding:${px(18)} ${px(34)};border-radius:${px(36)};` : ''}">`
+      + (tit ? `<div class="es-por-tit" style="font-family:${L.fam},'Fredoka',sans-serif;font-weight:${L.w};font-size:${px(p.tam || 90)};color:${p.color || '#111'}${L.k === 'anton' || L.k === 'cinzel' ? ';letter-spacing:.02em' : ''}">${tit}</div>` : '')
+      + (sub ? `<div class="es-por-sub" style="font-family:${L.fam},'Fredoka',sans-serif;font-weight:${L.w};font-size:${px(Math.max(16, (p.tam || 90) * (L.k === 'vibes' || L.k === 'dancing' || L.k === 'caveat' ? 0.42 : 0.34)))};color:${p.color || '#111'};margin-top:${px(10)}">${sub}</div>` : '') + '</div>' : '';
+    const just = p.pos === 'arriba' ? 'flex-start' : p.pos === 'abajo' ? 'flex-end' : 'center';
+    const top = s && s.mTop && p.pos === 'arriba' ? s.mTop : 70;   // en algunas portadas, el título empieza más abajo (dentro del marco)
+    return `<div class="es-portada">${fondo}<div class="es-por-txt" style="justify-content:${just};padding:${px(top)} ${px(56)} ${px(70)}">${t}</div></div>`;
+  },
+  // antes de hacer las hojas: la letra cargada, las imágenes cargadas y la foto «llenar» recortada (html2canvas no sabe recortar)
+  async portadaLista(raiz){
+    try{ await this.recursos(); raiz.querySelectorAll('.es-por-img').forEach(im => { const k = (im.getAttribute('src') || '').split('?')[0]; if(this._url[k]) im.src = this._url[k]; }); }catch(e){}
+    try{ const L = this.letraPor((this.portada || {}).letra); await Promise.all([document.fonts.load('600 60px Fredoka'), document.fonts.load(L.w + ' 60px ' + L.fam)]); }catch(e){}
+    const ims = [...raiz.querySelectorAll('.es-por-img')];
+    await Promise.all(ims.map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    for(const im of raiz.querySelectorAll('.es-por-llena')){
+      try{ const W = 1191, H = 1684, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+        const k = Math.max(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+        c.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); im.src = cv.toDataURL('image/jpeg', 0.9); im.style.objectFit = '';
+        await new Promise(r => { if(im.complete) r(); else im.onload = im.onerror = r; }); }catch(e){}
+    }
+  },
+  // la portada sola, como imagen (para el .docx)
+  // ya hecha de antes (así, al guardar el .docx en el iPhone, la hoja de Compartir sale enseguida)
+  async portadaJpg(){
+    const k = JSON.stringify(this.portada || null);
+    if(this._porJ && this._porJ.k === k) return this._porJ.b64;
+    const b64 = await this.portadaJpg0(); this._porJ = { k, b64 }; return b64;
+  },
+  prepararPortadaJpg(){ clearTimeout(this._tPorJ); if(!this.conPortada()) return; this._tPorJ = setTimeout(() => { this.portadaJpg().catch(() => {}); }, 2500); },
+  async portadaJpg0(){
+    if(!window.html2canvas) await cargarScript('html2canvas.min.js');
+    const m = document.createElement('div'); m.className = 'es-imprime';
+    m.style.cssText = 'position:fixed;left:-9000px;top:0;width:794px;height:1123px;overflow:hidden;background:#fff';
+    m.innerHTML = `<div class="es-pag" style="position:absolute;inset:0;height:1123px">${this.portadaHtml(this.portada, 794)}</div>`;
+    document.body.appendChild(m);
+    try{ await this.portadaLista(m); const cv = await html2canvas(m, { scale:1.5, backgroundColor:'#ffffff', useCORS:true, logging:false, width:794, height:1123 });
+      return cv.toDataURL('image/jpeg', 0.88).split(',')[1]; }
+    finally{ m.remove(); }
+  },
+  // poner o quitar la portada: el texto (y las figuras) bajan o suben una hoja
+  ponerPortada(p){
+    const antes = this.conPortada(); this.portada = p; const ahora = this.conPortada();
+    if(antes !== ahora){ const { H, G } = this.medidas(), d = (H + G) * (ahora ? 1 : -1); (this.figs || []).forEach(f => { f.y = Math.max(0, f.y + d); }); this.pintarFigs(); }
+    this.paginar(); this.cambio(); this.prepararPortadaJpg();
+  },
+  async menuPortada(){
+    this.guardarYa();
+    if(!this._url || !Object.keys(this._url).length){ toast('📕 Preparando las portadas…', null, null, 30000);
+      try{ await this.recursos(); $('#toast').classList.remove('ver'); }catch(e){ toast('⚠️ No se han podido cargar las portadas. ¿Hay internet? (Solo hace falta la primera vez)'); return; } }
+    const p = this.portada ? { ...this.P0(), ...this.portada, on:true } : this.P0();
+    const mini = () => `<div class="por-mini">${this.portadaHtml(p, 150)}</div>`;
+    const pop = popMio(`<div class="ts-cab"><h3 class="mp-h">📕 Portada</h3><button class="mp-b mp-pri ts-listo" data-x>✓ Listo</button></div>
+      <div class="por-top"><div id="porVer">${mini()}</div><div class="por-txt">
+        <div class="ab-tit">Título <small>(Intro = otra línea)</small></div><textarea id="porTit" rows="2" maxlength="120">${esc(p.titulo || '')}</textarea>
+        <div class="ab-tit">Subtítulo <small>(si quieres)</small></div><input id="porSub" maxlength="90" value="${esc(p.sub || '')}" placeholder="Por ejemplo, tu nombre o la fecha"></div></div>
+      <div class="ab-tit">Fondo</div>
+      <div class="por-fondos">${this.PORTADAS.map(s => `<button data-f="${s.k}" class="${p.fondo === s.k ? 'on' : ''}" title="${esc(s.nom)}"><img src="${this.src(s)}" alt="${esc(s.nom)}"></button>`).join('')}
+        <button data-f="foto" class="por-f-foto ${p.fondo === 'foto' ? 'on' : ''}">${p.img ? `<img src="${p.img}" alt="">` : ''}<span>📷 Tu foto</span></button>
+        <button data-f="blanco" class="por-f-bl ${p.fondo === 'blanco' ? 'on' : ''}"><span>⬜ En blanco</span></button></div>
+      <div id="porFoto" ${p.fondo === 'foto' ? '' : 'hidden'}>
+        <label class="check"><input type="checkbox" id="porLlenar" ${p.llenar ? 'checked' : ''}><span class="caja"></span><span>La foto llena toda la hoja</span></label>
+        <div id="porFotoTam" ${p.llenar ? 'hidden' : ''}><div class="ab-tit">Tamaño de la foto <b id="porFtN">${p.fotoTam}%</b></div><input type="range" id="porFt" min="20" max="100" value="${p.fotoTam}">
+          <div class="seg" id="porFp">${[['arriba','⬆ Arriba'],['centro','↕ Centro'],['abajo','⬇ Abajo']].map(([v, t]) => `<button data-fp="${v}" class="${p.fotoPos === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+        <button class="mp-b" data-otra style="margin-top:8px">📷 Cambiar la foto</button></div>
+      <div class="ab-tit">Tipo de letra</div>
+      <div class="por-letras">${this.LETRAS_POR.map(L => `<button data-l="${L.k}" class="${(p.letra || 'fredoka') === L.k ? 'on' : ''}" style="font-family:${L.fam},sans-serif;font-weight:${L.w}"><b>Aa</b><small>${L.nom}</small></button>`).join('')}</div>
+      <div class="ab-tit">Color del título</div>
+      <div class="por-cols">${this.COLORES_POR.map(c => `<button data-c="${c}" style="background:${c}" class="${p.color === c ? 'on' : ''}" aria-label="${c}"></button>`).join('')}<label class="por-otro" title="Otro color">🎨<input type="color" id="porCol" value="${p.color}"></label></div>
+      <div class="ab-tit">Tamaño del título <b id="porTamN">${p.tam}</b></div>
+      <div class="por-tam"><button data-t="-">A－</button><input type="range" id="porTam" min="24" max="200" value="${p.tam}"><button data-t="+">A＋</button></div>
+      <div class="ab-tit">Dónde va el título</div>
+      <div class="seg" id="porPos">${[['arriba','⬆ Arriba'],['centro','↕ Centro'],['abajo','⬇ Abajo']].map(([v, t]) => `<button data-pos="${v}" class="${p.pos === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="ab-tit">Caja con esquinas redondeadas detrás del título</div>
+      <div class="seg" id="porCaja">${[['no','Sin caja'],['clara','Blanca'],['oscura','Oscura'],['color','De color']].map(([v, t]) => `<button data-caja="${v}" class="${(p.caja || 'no') === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="por-cols" id="porCajaCols" ${p.caja === 'color' ? '' : 'hidden'}>${this.COLORES_POR.map(c => `<button data-cc="${c}" style="background:${c}" class="${p.cajaCol === c ? 'on' : ''}" aria-label="${c}"></button>`).join('')}<label class="por-otro">🎨<input type="color" id="porCajaCol" value="${p.cajaCol || '#ffffff'}"></label></div>
+      <div class="mp-fila" style="margin-top:14px"><button class="mp-b" data-quitar>🗑 Quitar la portada</button></div>`, 'es-hf-pop es-por-pop');
+    const pintar = () => { $('#porVer', pop).innerHTML = mini(); this.ponerPortada({ ...p }); };
+    const marcar = (sel, b) => $$(sel, pop).forEach(x => x.classList.toggle('on', x === b));
+    pintar();
+    $('#porTit', pop).oninput = e => { p.titulo = e.target.value; pintar(); };
+    $('#porSub', pop).oninput = e => { p.sub = e.target.value; pintar(); };
+    $('#porTam', pop).oninput = e => { p.tam = +e.target.value; $('#porTamN', pop).textContent = p.tam; pintar(); };
+    $('#porFt', pop).oninput = e => { p.fotoTam = +e.target.value; $('#porFtN', pop).textContent = p.fotoTam + '%'; pintar(); };
+    $('#porLlenar', pop).onchange = e => { p.llenar = e.target.checked; $('#porFotoTam', pop).hidden = p.llenar; pintar(); };
+    $('#porCol', pop).oninput = e => { p.color = e.target.value; marcar('[data-c]', null); pintar(); };
+    $('#porCajaCol', pop).oninput = e => { p.cajaCol = e.target.value; marcar('[data-cc]', null); pintar(); };
+    const foto = async () => { const fs = await elegirFotos(false, true); if(!fs.length) return false;
+      try{ const src = await aligerarImg(fs[0], 1400, .82); const im = new Image(); im.src = src; await new Promise(r => { im.onload = im.onerror = r; });
+        p.img = src; p.ratio = im.naturalWidth ? im.naturalHeight / im.naturalWidth : 0.75; p.fondo = 'foto';
+        const b = $('[data-f="foto"]', pop); b.innerHTML = `<img src="${src}" alt=""><span>📷 Tu foto</span>`; marcar('[data-f]', b); $('#porFoto', pop).hidden = false; pintar(); return true; }
+      catch(e){ toast('⚠️ No se ha podido leer esa foto'); return false; } };
+    pop.onclick = async e => {
+      const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+      if('x' in d){ cerrarPopMio(); this.paginar(); return; }
+      if('quitar' in d){ cerrarPopMio(); this.ponerPortada(null); toast('📕 Portada quitada'); return; }
+      if('otra' in d){ await foto(); return; }
+      if(d.f){ if(d.f === 'foto' && !p.img){ await foto(); return; }
+        p.fondo = d.f; marcar('[data-f]', b); $('#porFoto', pop).hidden = d.f !== 'foto';
+        const s = this.serie(d.f); if(s){ p.letra = s.letra || 'fredoka'; marcar('[data-l]', $(`[data-l="${p.letra}"]`, pop)); p.color = s.color; p.pos = s.pos; p.tam = s.tam; p.caja = s.caja || 'no'; if(s.cajaCol) p.cajaCol = s.cajaCol;
+          $('#porTam', pop).value = p.tam; $('#porTamN', pop).textContent = p.tam; marcar('[data-c]', $(`[data-c="${p.color}"]`, pop)); marcar('[data-pos]', $(`[data-pos="${p.pos}"]`, pop));
+          marcar('[data-caja]', $(`[data-caja="${p.caja}"]`, pop)); $('#porCajaCols', pop).hidden = p.caja !== 'color'; }
+      }
+      else if(d.l){ p.letra = d.l; marcar('[data-l]', b); }
+      else if(d.c){ p.color = d.c; marcar('[data-c]', b); $('#porCol', pop).value = d.c; }
+      else if(d.cc){ p.cajaCol = d.cc; marcar('[data-cc]', b); $('#porCajaCol', pop).value = d.cc; }
+      else if(d.t){ p.tam = Math.max(24, Math.min(200, p.tam + (d.t === '+' ? 8 : -8))); $('#porTam', pop).value = p.tam; $('#porTamN', pop).textContent = p.tam; }
+      else if(d.pos){ p.pos = d.pos; marcar('[data-pos]', b); }
+      else if(d.fp){ p.fotoPos = d.fp; marcar('[data-fp]', b); }
+      else if(d.caja){ p.caja = d.caja; marcar('[data-caja]', b); $('#porCajaCols', pop).hidden = d.caja !== 'color'; }
+      else return;
+      pintar();
+    };
   },
 
   iniciar(){
@@ -1285,6 +1479,7 @@ const Escribir = {
     $('#esSalir').onclick = () => this.salir();
     $('#esDocx').onclick = () => this.menuGuardar();
     $('#esCabPie').onclick = () => this.menuCabecera();
+    $('#esPortada').onclick = () => this.menuPortada();
     ['esLetra', 'esColor'].forEach(id => { $('#' + id).addEventListener('pointerdown', () => this.guardarCursor()); $('#' + id).addEventListener('mousedown', ev => ev.preventDefault()); });
     $('#esLetra').onclick = () => this.menuLetra(); $('#esColor').onclick = () => this.menuColor();
     $('#esPdfVisor').onclick = () => VisorPdf.abrir();
@@ -1429,6 +1624,7 @@ const DocxSimple = {
         + '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>'; };
     const ps = this.parrafos(raiz); if(!ps.length) ps.push({ runs:[], anclas:[] });
     this.anclas(ps, figs, raiz, papel);
+    if(this._portada){ ps.unshift({ runs:[{ img:{ b64:this._portada, ext:'jpeg', w:794, h:1123, pc:100 } }], anclas:[] }, { salto:true }); this._portada = null; }   // V20.21
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${ps.map(par).join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   },

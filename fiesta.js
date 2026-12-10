@@ -65,7 +65,9 @@ const Fiesta = {
     const t0 = performance.now();
     let mostrado = false, cerrar = false;
     const tocar = () => { cerrar = true; };
-    cv.addEventListener('pointerdown', tocar, { once:true });
+    // V20.21: el confeti ya no tapa la pantalla (antes, durante unos segundos, no se podía arrastrar otra tarea en el PC).
+    // Tocar o hacer clic en cualquier sitio lo termina, y ese toque o clic también sirve para lo que estés haciendo.
+    document.addEventListener('pointerdown', tocar, { capture:true });
     const frame = now => {
       const t = now - t0;
       // cada vez cae más confeti, hasta llenar la pantalla
@@ -85,7 +87,7 @@ const Fiesta = {
       if(t > dur || cerrar){
         cv.style.opacity = 0; msg.classList.remove('on'); msg.classList.add('fuera');
         setTimeout(() => { cv.classList.remove('on'); cx.clearRect(0, 0, W, H); msg.classList.remove('fuera'); this._vivo = false; }, 600);
-        cv.removeEventListener('pointerdown', tocar);
+        document.removeEventListener('pointerdown', tocar, { capture:true });
         return;
       }
       requestAnimationFrame(frame);

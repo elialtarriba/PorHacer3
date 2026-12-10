@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.20';
+const VERSION = 'V20.23';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -649,6 +649,7 @@ function iniciarArrastre(){
     cancelAnimationFrame(bucle);
     // V20.20: si justo antes de soltar se ha redibujado el tablero, el hueco se vuelve a poner donde está el puntero
     if(st && st.hueco && !st.hueco.isConnected){ try{ situar(); }catch(e){} }
+    else if(st && st.hueco){ try{ situar(); }catch(e){} }   // V20.21: siempre con el último punto (si sueltas muy deprisa, el hueco aún no había llegado)
     App.tocando = 0;
     const yo = st; st = null;
     const { card, hueco, ghost } = yo;
@@ -692,15 +693,17 @@ function iniciarArrastre(){
   tab.addEventListener('mousedown', e => {
     if(e.button !== 0) return;
     const c = e.target.closest('.tarjeta'); if(!c || e.target.closest('.t-check')) return;
+    if(!e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault();   // V20.21: sin seleccionar texto ni arrastre del navegador
     st = { card:c, x0:e.clientX, y0:e.clientY };
   });
+  tab.addEventListener('dragstart', e => { if(e.target.closest && e.target.closest('.tarjeta')) e.preventDefault(); });
   addEventListener('mousemove', e => {
     if(!st) return;
     if(!e.buttons){ if(st.activo) soltar(); else st = null; return; }   // se soltó el botón sin que llegara el mouseup
     if(!st.activo){ if(Math.hypot(e.clientX-st.x0, e.clientY-st.y0) < 7) return; empezar(st.x0, st.y0); if(!st) return; }
     e.preventDefault(); mover(e.clientX, e.clientY);
   });
-  addEventListener('mouseup', () => { if(!st) return; if(st.activo) soltar(); else st = null; });
+  addEventListener('mouseup', e => { if(!st) return; if(st.activo){ st.x = e.clientX; st.y = e.clientY; soltar(); } else st = null; });
   // Si el ratón se suelta fuera de la ventana o se cambia de ventana, no dejar nada colgado
   addEventListener('blur', () => { if(st && st.activo) cancelar(); else st = null; });
   addEventListener('keydown', e => { if(e.key === 'Escape' && st && st.activo) cancelar(); });

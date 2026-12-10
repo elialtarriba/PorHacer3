@@ -91,7 +91,8 @@ const Documentos = {
       let handle=(!como && !forzarArchivo)?s.handle:null;
       if(destino==='archivo' && window.showSaveFilePicker && !handle){handle=await showSaveFilePicker({suggestedName:nom+'.'+ext,types:[{description:ext==='xlsx'?'Hoja de Excel':'Documento Word',accept:{[ext==='xlsx'?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'application/vnd.openxmlformats-officedocument.wordprocessingml.document']:['.'+ext]}}]});}
       if(destino==='archivo'){
-        const blob=c===Celdas?await c.xlsx(true):new Blob([DocxSimple.crear(nom,$('#esTexto'),c.figs,$('#esPapel'),c.hf,c.orient,c.tabs)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
+        let hfD=c.hf;if(c===Escribir&&c.conPortada&&c.conPortada()){try{DocxSimple._portada=await c.portadaJpg();if(c.hf&&c.hf.on)hfD={...c.hf,primera:false};}catch(e){console.warn(e);}}/* V20.21: la portada va en la primera hoja del .docx */
+        const blob=c===Celdas?await c.xlsx(true):new Blob([DocxSimple.crear(nom,$('#esTexto'),c.figs,$('#esPapel'),hfD,c.orient,c.tabs)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
         if(handle){const w=await handle.createWritable();await w.write(blob);await w.close();}
         else{
           const file=new File([blob],nom+'.'+ext,{type:blob.type});
