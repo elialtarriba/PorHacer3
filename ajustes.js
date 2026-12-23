@@ -20,7 +20,7 @@ const Ajustes = {
     { k:'agenda',   ico:'agenda',     t:'Agenda',              s:'Cómo se ve al abrirla · colores' },
     { k:'tickets',  ico:'tickets',    t:'Tickets',             s:'Colores de los tickets' },
     { k:'sitios',   ico:'sitios',     t:'Sitios',              s:'Colores · el color de cada casa' },
-    { k:'calc',     ico:'calculadora',t:'Calculadora',         s:'La de siempre o la PlusMax · temas' },
+    { k:'calc',     ico:'calculadora',t:'Calculadora',         s:'La de siempre o la PlusMax · temas · sonido' },
     { k:'bloc',     ico:'bloc',       t:'Notas secretas',      s:'Contraseña y copia' },
     { k:'grabar',   ico:'grabar',     t:'Grabar',              s:'Dónde se guardan las notas · colores' },
     { k:'escribir', ico:'escribir',   t:'Escribir',            s:'El nombre del botón · cómo funciona' },

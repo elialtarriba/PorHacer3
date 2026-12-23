@@ -37,6 +37,8 @@ async function salirAPortada(){
   if(typeof Teams !== 'undefined') Teams.R = null;
   cerrarPopMio(); cerrarHojaMio();
   if($('#trV')) Traduce.cerrar();
+  if($('#viV') && !await Video.cerrar()) return;
+  if($('#giV')) Gif.cerrar();
   if($('#manualV')) Manual.cerrar();
   if($('#poAnio')) AnioPO.cerrar();
   try{ if(typeof Gastos !== 'undefined' && Gastos.abierto()) await Gastos.cerrar(); }catch(e){ console.warn(e); }
@@ -64,7 +66,9 @@ const Portada = {
     { k:'manual',  t:'Manual',     ico:'manual',     c:'var(--accent)' },
     { k:'hoja',    t:'Hoja de cálculo', ico:'hoja',  c:'var(--dark)' },
     { k:'blocn',   t:'Bloc de notas', ico:'blocn',   c:'var(--accent)' },
-    { k:'traduce', t:'Traducción', ico:'traduce', c:'var(--dark)' }
+    { k:'traduce', t:'Traducción', ico:'traduce', c:'var(--dark)' },
+    { k:'video',   t:'Video',  ico:'video',  c:'var(--accent)' },
+    { k:'gif',     t:'Gif',    ico:'gif',    c:'var(--dark)' }
   ],
   saludo(){
     const h = new Date().getHours(), n = (typeof Nube !== 'undefined' && Nube.perfil && Nube.perfil.nombre) || '';
@@ -81,6 +85,8 @@ const Portada = {
   },
   info(k){
     const hoy = hoyIso(), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+    if(k === 'video') return 'Cortar vídeos y guardarlos';
+    if(k === 'gif') return 'Fotos que se mueven';
     if(k === 'traduce') return 'Habla y traduce · 🇪🇸 🏳️ 🇬🇧';
     if(k === 'blocn'){ const n = (Bloc.libres && Bloc.libres.blocs.length) || +(lsGet('ph3-blocs-n') || 0); return n ? pl(n, 'bloc', 'blocs') + ' · sin contraseña' : 'Notas sin contraseña'; }
     try{
@@ -162,7 +168,7 @@ const Portada = {
       this._hRej = hRej;
     }
     $('#poCajaSitio').innerHTML = '';
-    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else if(b.dataset.ir === 'traduce') Traduce.abrir(); else this.entrarEn(b.dataset.ir, b); });
+    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else if(b.dataset.ir === 'traduce') Traduce.abrir(); else if(b.dataset.ir === 'video') Video.abrir(); else if(b.dataset.ir === 'gif') Gif.abrir(); else this.entrarEn(b.dataset.ir, b); });
     $('#vPortada [data-conf]').onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; const b = e.currentTarget; b.classList.add('girando'); setTimeout(() => { b.classList.remove('girando'); Ajustes.abrir(); }, 420); };
     const bc = $('#vPortada [data-bloc]'); if(bc) bc.onclick = () => { if(Date.now() - (this._soltado || 0) < 600) return; this.abrirCaja(bc); };
     if(entrar){ const v = $('#vPortada'); v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra'); clearTimeout(this._tEntra); this._tEntra = setTimeout(() => v.classList.remove('entra'), 1600); }   // la animación de entrada, una sola vez
@@ -353,15 +359,20 @@ const Calc = {
   },
   // V20.24 · Hay dos calculadoras: la de siempre y la PlusMax (se elige en Configuración › Calculadora). La PlusMax va en su propio marco.
   cual(){ return lsGet('ph3-calc-cual') === 'plusmax' ? 'plusmax' : 'normal'; },
-  marcoPlus(){ let f = $('#calcFrameP'); if(!f){ f = document.createElement('iframe'); f.id = 'calcFrameP'; f.title = 'Calculadora PlusMax'; f.src = 'calculadora-plus.html?v=219'; $('#vCalc').appendChild(f); } return f; },
+  marcoPlus(){ let f = $('#calcFrameP'); if(!f){ f = document.createElement('iframe'); f.id = 'calcFrameP'; f.title = 'Calculadora PlusMax'; f.src = 'calculadora-plus.html?v=220'; $('#vCalc').appendChild(f); } return f; },
   abrir(){ soloVista('vCalc'); const plus = this.cual() === 'plusmax'; if(plus) this.marcoPlus(); else this.cargar();
     $('#calcFrame').hidden = plus; const f = $('#calcFrameP'); if(f) f.hidden = !plus;
     setTimeout(() => { try{ (plus ? f : $('#calcFrame')).contentWindow.focus(); }catch(e){} }, 300); },
   alCambiar(t){ this.actual = t && t.name; },
-  temaApp(){ const w = this.win(); try{ if(w && w.alCambiarTemaApp) w.alCambiarTemaApp(); }catch(e){} },
+  temaApp(){ const w = this.win(); try{ if(w && w.alCambiarTemaApp) w.alCambiarTemaApp(); }catch(e){} try{ const f = $('#calcFrameP'); if(f && f.contentWindow.PlusMax) f.contentWindow.PlusMax.aplicaTema(); }catch(e){} },
+  // V20.25 · Espera a que la PlusMax esté cargada en su marco
+  async plusLista(){ const f = this.marcoPlus(); if(!$('#vCalc').classList.contains('activa')) f.hidden = this.cual() !== 'plusmax'; for(let i = 0; i < 100; i++){ try{ if(f.contentWindow.PlusMax) return f.contentWindow.PlusMax; }catch(e){} await new Promise(r => setTimeout(r, 60)); } return null; },
   // Configuración → 🧮 Calculadora: los temas de la calculadora
   async pintarAjustes(cont){
-    cont.innerHTML = '<p class="aj-ayuda">Cargando la calculadora…</p>';
+    if(!cont.children.length || !$('.pmx, .calc-temas', cont)) cont.innerHTML = '<p class="aj-ayuda">Cargando la calculadora…</p>';
+    // V20.25 · Con la PlusMax puesta, sale su configuración: es la misma que tiene ella dentro, en el botón ☰
+    if(this.cual() === 'plusmax'){ const P = await this.plusLista();
+      if(P){ cont.innerHTML = '<div class="aj-sec"></div><button class="btn-pri btn-ancho" id="calcIr">' + icIn('calculadora') + 'Abrir la calculadora</button>'; P.pintarAjustes(cont.firstChild, () => { ponerCalc('normal', Portada.actual === 'calc'); this.pintarAjustes(cont); toast('🧮 Calculadora de siempre puesta'); }); $('#calcIr').onclick = () => { cerrar('ajustes'); irA('calc'); }; return; } }
     const w = await this.cargar();
     let guardado = null; try{ guardado = JSON.parse(w.lsGet('ph3_calc_theme') || 'null'); }catch(e){}
     const temas = w.CALCULATOR_THEMES.map((t, i) => ({ t, de:'f', i })), propios = (w.getCustomThemes ? w.getCustomThemes() : []).map((t, i) => ({ t, de:'p', i }));
@@ -370,15 +381,17 @@ const Calc = {
       return `<button class="calc-tema ${t.name === nom ? 'on' : ''}" data-de="${de}" data-i="${i}">
         <span class="calc-mini" style="background:linear-gradient(180deg,${v.shellTop},${v.shellBottom})"><i style="background:${v.display}"></i><em style="background:${v.numTop};border-color:${v.numShadow}"></em><em style="background:${v.opBottom};border-color:${v.opShadow}"></em><em style="background:${v.clearBottom};border-color:${v.clearShadow}"></em><em style="background:${v.accent}"></em></span>
         <b>${esc(t.name)}</b></button>`; };
-    const plus = this.cual() === 'plusmax';
+    const plus = this.cual() === 'plusmax', sonido = lsGet('ph3_calc_sound') === '1';
     cont.innerHTML = `<div class="aj-sec"><h4>🧮 ¿Qué calculadora quieres?</h4>
       <div class="calc-cual"><button class="${plus ? '' : 'on'}" data-cual="normal"><span class="cc-n"><i></i><em></em><em></em><em></em><em></em></span><b>La de siempre</b><small>Con temas, descuento, aumento e IVA</small></button>
-        <button class="${plus ? 'on' : ''}" data-cual="plusmax"><span class="cc-p"><i></i><em></em><em></em><em></em><em></em></span><b>Calculadora PlusMax</b><small>Aluminio, memoria, GT e IVA</small></button></div></div>
+        <button class="${plus ? 'on' : ''}" data-cual="plusmax"><span class="cc-p"><i></i><em></em><em></em><em></em><em></em></span><b>Calculadora PlusMax</b><small>Con temas, memoria, GT e IVA</small></button></div></div>
+      <div class="aj-sec"><h4>🔊 Sonido de las teclas</h4><div class="dos-op calc-son"><button class="${sonido ? 'on' : ''}" data-son="1">🔊 Con sonido</button><button class="${sonido ? '' : 'on'}" data-son="0">🔇 En silencio</button></div></div>
       <div class="aj-sec"><h4>🧮 Temas de la calculadora${plus ? ' de siempre' : ''}</h4><p class="aj-ayuda">«Como la app» toma los colores del tema que tengas puesto (gris, blanco y rojo, HOME…). En la calculadora, el botón 🎨 tiene además el Modo Diseño para crear los tuyos.</p>
       <div class="calc-temas">${temas.map(caja).join('')}</div>
       ${propios.length ? `<h4 style="margin-top:14px">Mis diseños</h4><div class="calc-temas">${propios.map(caja).join('')}</div>` : ''}</div>
       <button class="btn-pri btn-ancho" id="calcIr">${icIn('calculadora')}Abrir la calculadora</button>`;
     $$('[data-cual]', cont).forEach(b => b.onclick = () => { ponerCalc(b.dataset.cual); this.pintarAjustes(cont); toast('🧮 ' + (b.dataset.cual === 'plusmax' ? 'Calculadora PlusMax puesta' : 'Calculadora de siempre puesta')); });
+    $$('[data-son]', cont).forEach(b => b.onclick = () => { if((b.dataset.son === '1') !== sonido) w.toggleCalculatorSound(); this.pintarAjustes(cont); });
     $$('.calc-tema', cont).forEach(b => b.onclick = () => {
       const t = b.dataset.de === 'f' ? w.CALCULATOR_THEMES[+b.dataset.i] : w.getCustomThemes()[+b.dataset.i];
       w.setCalculatorTheme(t); this.pintarAjustes(cont); toast('🧮 Calculadora: ' + t.name);

@@ -166,6 +166,21 @@ const ICO = {
   </svg>`,
 
   // V20.20 · Bloc de notas (sin contraseña): libreta con espiral, líneas y un lápiz rojo
+  // V20.25 · Video: claqueta con tijera roja · Gif: tres fotos en fila con flecha
+  video: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="6" y="23" width="46" height="33" rx="7" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
+    <path d="M7 21L50 9l2.6 9.4L9.6 30.4z" fill="var(--dark)" stroke="var(--dark)" stroke-width="3" stroke-linejoin="round"/><path d="M16 19l7 6M28 15.6l7 6M40 12.3l7 6" stroke="#fff" stroke-width="3.4"/>
+    <path d="M22 34v14l12-7z" fill="var(--dark)"/>
+    <circle cx="48" cy="46" r="13" fill="var(--accent)" stroke="#fff" stroke-width="3"/>
+    <g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><circle cx="44.6" cy="51.4" r="2.6"/><circle cx="51.4" cy="51.4" r="2.6"/><path d="M46 49.2L51.4 39M50 49.2L44.6 39"/></g>
+  </svg>`,
+  gif: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="17" y="6" width="38" height="30" rx="6" fill="#fff" stroke="var(--dark)" stroke-width="4" opacity=".45"/>
+    <rect x="12" y="13" width="38" height="30" rx="6" fill="#fff" stroke="var(--dark)" stroke-width="4" opacity=".7"/>
+    <rect x="6" y="21" width="40" height="32" rx="7" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
+    <text x="26" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="var(--dark)">GIF</text>
+    <circle cx="48" cy="48" r="11.5" fill="var(--accent)" stroke="#fff" stroke-width="3"/><path d="M45 42.8v10.4l8.4-5.2z" fill="#fff"/>
+  </svg>`,
   traduce: `<svg viewBox="0 0 64 64" aria-hidden="true">
     <rect x="6" y="9" width="32" height="26" rx="7" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
     <path d="M14 35l-3 9 10-9" fill="#fff" stroke="var(--dark)" stroke-width="4" stroke-linejoin="round"/>

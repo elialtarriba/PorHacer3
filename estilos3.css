@@ -2147,3 +2147,15 @@ body.con-vpdf .toast{z-index:995}
 .man-doc figcaption{font-size:14px;font-weight:700;color:#6a6a72;margin-top:6px}
 .man-aqui h2{animation:manAqui 1.6s}@keyframes manAqui{0%,60%{background:#fff2a8;box-shadow:0 0 0 6px #fff2a8;border-radius:4px}}
 @media(min-width:760px){.man-doc{padding:26px 40px 90px}}
+
+/* V20.25 · Bloc de notas y Notas secretas: ocupan toda la pantalla y el botón de salir (4 cuadrados) siempre cabe */
+#bloc{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;align-items:stretch;padding:0}
+#bloc .hoja-bloc{max-width:none;width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box}
+#bloc .hoja-cab{gap:8px;padding:10px 12px 6px;flex:none}
+#bloc .hoja-cab b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bloc .bloc-estado{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#bloc .bloc-ico,#bloc .bloc-guardar,#bloc .cerrar,#bloc .btn-sal4{flex:none}
+@media(max-width:460px){#bloc .bloc-ico{display:none}#bloc .hoja-cab b{font-size:17px;flex-shrink:0}#bloc .bloc-estado{display:block}}
+@media(max-width:399px){#bloc .bloc-estado{display:none}#bloc .hoja-cab b{flex:1 1 0}}
+@media(max-width:350px){#bloc .hoja-cab{gap:5px;padding-left:8px;padding-right:8px}#bloc .hoja-cab b{font-size:15px}}
+.calc-son{display:grid;grid-template-columns:1fr 1fr;gap:9px}.calc-son button{padding:12px 6px;border-radius:14px;background:var(--card);border:2px solid var(--line);font-weight:800;color:var(--ink)}.calc-son .on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
