@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.23';
+const VERSION = 'V20.24';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -515,7 +515,19 @@ function verHistorial(t, l){
       <div class="hist-todo">${Object.entries(dias).map(([k, hs]) => `<div class="hist-dia">${esc(k)}</div><ul class="hist-lista">${hs.map(h => lineaHist(h).replace(/<time>[^·]*· /, '<time>')).join('')}</ul>`).join('')}</div>`,
     botones:[{ txt:'Cerrar', cls:'btn-pri', val:null }] });
 }
-async function guardarTarea(t){ t.actualizada = Date.now(); await DB.poner('tareas', limpiaTarea(t)); }
+/* V20.24 · Lo que acabas de mover o guardar manda durante unos segundos: si llega de la nube un aviso atrasado
+   (de antes de tu cambio), no puede devolver la tarea a su columna de antes. */
+const Recientes = {
+  m: {}, MS: 12000,
+  apuntar(t){ if(t && t.id) this.m[t.id] = { t:structuredClone(limpiaTarea(t)), hasta:Date.now() + this.MS }; },
+  quitar(id){ delete this.m[id]; },
+  una(d){ const r = d && this.m[d.id]; if(!r) return d;
+    if(Date.now() > r.hasta || (d.actualizada || 0) > (r.t.actualizada || 0)){ delete this.m[d.id]; return d; }
+    if((d.actualizada || 0) === (r.t.actualizada || 0)) return d;
+    return structuredClone(r.t); },
+  mezclar(docs){ return docs.map(d => this.una(d)); }
+};
+async function guardarTarea(t){ t.actualizada = Date.now(); Recientes.apuntar(t); await DB.poner('tareas', limpiaTarea(t)); }
 
 // Marcar como acabada con el cuadradito de la tarjeta (y deshacer)
 async function alternarHecha(id){
@@ -625,9 +637,13 @@ function iniciarArrastre(){
     situar();
     bucle = requestAnimationFrame(autoScroll);
   };
+  // V20.24: la columna se busca por su posición, no por «lo que hay debajo del ratón». Antes, si soltabas en el hueco entre dos
+  // columnas, encima del aviso «Movida a…» o del botón «Nueva tarea», no encontraba ninguna y la tarea se quedaba donde estaba.
+  const colEn = x => { let mejor = null, dist = Infinity;
+    for(const c of $$('.columna', tab)){ const r = c.getBoundingClientRect(), d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0; if(d < dist){ dist = d; mejor = c; } }
+    return mejor; };
   const situar = () => {
-    const el = document.elementFromPoint(st.x, st.y);
-    const col = el && el.closest('.columna');
+    const col = colEn(st.x);
     $$('.columna.encima').forEach(c => c !== col && c.classList.remove('encima'));
     if(!col) return;
     col.classList.add('encima');
@@ -672,11 +688,11 @@ function iniciarArrastre(){
         if(colDe(nueva).hecha && !colDe(antes).hecha){ t.hechaEn = Date.now(); Fiesta.celebrar(t); }
         toast('Movida a «'+colDe(nueva).nombre+'»');
       }
+      const ahora = Date.now(); cambiadas.forEach(x => { x.actualizada = ahora; Recientes.apuntar(x); });   // V20.24: antes de nada, para que un aviso atrasado de la nube no la devuelva
       pintarTodo();
       // V20.20: la tarea movida va la primera y todas se guardan de una vez (antes, una detrás de otra: mientras se
       // guardaban las demás, la nube podía volver a pintar la tarjeta en su columna de antes y había que repetirlo)
       cambiadas.sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : 0));
-      const ahora = Date.now(); cambiadas.forEach(x => { x.actualizada = ahora; });
       try{ await DB.ponerVarios('tareas', cambiadas.map(limpiaTarea)); }
       catch(e){ console.warn(e); try{ for(const x of cambiadas) await guardarTarea(x); }catch(e2){ console.warn(e2); } }
     }
@@ -692,7 +708,7 @@ function iniciarArrastre(){
   // Ratón (ordenador)
   tab.addEventListener('mousedown', e => {
     if(e.button !== 0) return;
-    const c = e.target.closest('.tarjeta'); if(!c || e.target.closest('.t-check')) return;
+    const c = e.target.closest('.tarjeta'); if(!c) return;   // V20.24: también si la coges por la bolita (un clic sin mover sigue marcándola como hecha)
     if(!e.target.closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault();   // V20.21: sin seleccionar texto ni arrastre del navegador
     st = { card:c, x0:e.clientX, y0:e.clientY };
   });
@@ -703,7 +719,10 @@ function iniciarArrastre(){
     if(!st.activo){ if(Math.hypot(e.clientX-st.x0, e.clientY-st.y0) < 7) return; empezar(st.x0, st.y0); if(!st) return; }
     e.preventDefault(); mover(e.clientX, e.clientY);
   });
-  addEventListener('mouseup', e => { if(!st) return; if(st.activo){ st.x = e.clientX; st.y = e.clientY; soltar(); } else st = null; });
+  addEventListener('mouseup', e => { if(!st) return;
+    // V20.24: un movimiento rapidísimo puede llegar sin ningún aviso de «ratón movido» entre pulsar y soltar
+    if(!st.activo && Math.hypot(e.clientX - st.x0, e.clientY - st.y0) >= 7){ empezar(st.x0, st.y0); if(!st) return; mover(e.clientX, e.clientY); }
+    if(st.activo){ st.x = e.clientX; st.y = e.clientY; soltar(); } else st = null; });
   // Si el ratón se suelta fuera de la ventana o se cambia de ventana, no dejar nada colgado
   addEventListener('blur', () => { if(st && st.activo) cancelar(); else st = null; });
   addEventListener('keydown', e => { if(e.key === 'Escape' && st && st.activo) cancelar(); });
@@ -1021,7 +1040,7 @@ async function borrarTarea(id){
     </div>`,
     botones:[{ txt:'Cancelar', val:false }, { txt:'🗑 Sí, borrar', cls:'btn-borrar', val:true }] });
   if(!ok) return;
-  App.tareas = App.tareas.filter(x => x.id !== id);
+  App.tareas = App.tareas.filter(x => x.id !== id); Recientes.quitar(id);
   await DB.borrar('tareas', id);
   if(App.ed && App.ed.t && App.ed.t.id === id){ Voz.parar(); cerrar('editor'); soltarUrls(); App.ed = null; }
   pintarTodo();

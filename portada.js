@@ -10,6 +10,7 @@ function soloVista(id){
 }
 function irA(sec){
   if(!VISTAS[sec]) sec = 'portada';
+  { const a = document.activeElement; if(a && a.tagName === 'IFRAME'){ a.blur(); window.focus(); } }   // V20.24: al salir de la calculadora, el teclado vuelve a la app
   cerrarHojaMio();
   if(typeof Voz !== 'undefined' && Voz.activo) Voz.parar();
   if(sec !== 'escribir' && typeof Escribir !== 'undefined' && Escribir.id) Escribir.guardarYa();
@@ -29,6 +30,21 @@ function irA(sec){
   })[sec]();
   Portada.actual = sec;
 }
+
+/* V20.24 · El botón de los 4 cuadrados en las pantallas que se abren por encima (Traducción, Manual, Configuración, blocs, Gastos…):
+   cierra bien lo que haya abierto (guardando y con su candado) y vuelve a la portada */
+async function salirAPortada(){
+  if(typeof Teams !== 'undefined') Teams.R = null;
+  cerrarPopMio(); cerrarHojaMio();
+  if($('#trV')) Traduce.cerrar();
+  if($('#manualV')) Manual.cerrar();
+  if($('#poAnio')) AnioPO.cerrar();
+  try{ if(typeof Gastos !== 'undefined' && Gastos.abierto()) await Gastos.cerrar(); }catch(e){ console.warn(e); }
+  try{ if($('#bloc').classList.contains('abierto')) await Bloc.cerrarBloc(); }catch(e){ console.warn(e); }
+  if($('#ajustes').classList.contains('abierto')) cerrar('ajustes');
+  irA('portada');
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-salir4]'); if(b){ e.preventDefault(); salirAPortada(); } });
 
 const Portada = {
   actual: 'portada',
@@ -306,6 +322,7 @@ const Portada = {
   },
   iniciar(){
     $$('[data-portada]').forEach(b => { b.innerHTML = icono('portada'); b.onclick = () => irA('portada'); });
+    $$('[data-salir4]').forEach(b => { b.innerHTML = icono('portada'); });
     $$('[data-temasec]').forEach(b => { b.innerHTML = icono('paleta'); b.onclick = () => TemaSec.elegir(b.dataset.temasec); });
     this.iniciarMover();
     Mio.al('grabar', () => this.pintar());
@@ -334,7 +351,12 @@ const Calc = {
     });
     return this._carga;
   },
-  abrir(){ soloVista('vCalc'); this.cargar(); },
+  // V20.24 · Hay dos calculadoras: la de siempre y la PlusMax (se elige en Configuración › Calculadora). La PlusMax va en su propio marco.
+  cual(){ return lsGet('ph3-calc-cual') === 'plusmax' ? 'plusmax' : 'normal'; },
+  marcoPlus(){ let f = $('#calcFrameP'); if(!f){ f = document.createElement('iframe'); f.id = 'calcFrameP'; f.title = 'Calculadora PlusMax'; f.src = 'calculadora-plus.html?v=219'; $('#vCalc').appendChild(f); } return f; },
+  abrir(){ soloVista('vCalc'); const plus = this.cual() === 'plusmax'; if(plus) this.marcoPlus(); else this.cargar();
+    $('#calcFrame').hidden = plus; const f = $('#calcFrameP'); if(f) f.hidden = !plus;
+    setTimeout(() => { try{ (plus ? f : $('#calcFrame')).contentWindow.focus(); }catch(e){} }, 300); },
   alCambiar(t){ this.actual = t && t.name; },
   temaApp(){ const w = this.win(); try{ if(w && w.alCambiarTemaApp) w.alCambiarTemaApp(); }catch(e){} },
   // Configuración → 🧮 Calculadora: los temas de la calculadora
@@ -348,10 +370,15 @@ const Calc = {
       return `<button class="calc-tema ${t.name === nom ? 'on' : ''}" data-de="${de}" data-i="${i}">
         <span class="calc-mini" style="background:linear-gradient(180deg,${v.shellTop},${v.shellBottom})"><i style="background:${v.display}"></i><em style="background:${v.numTop};border-color:${v.numShadow}"></em><em style="background:${v.opBottom};border-color:${v.opShadow}"></em><em style="background:${v.clearBottom};border-color:${v.clearShadow}"></em><em style="background:${v.accent}"></em></span>
         <b>${esc(t.name)}</b></button>`; };
-    cont.innerHTML = `<div class="aj-sec"><h4>🧮 Temas de la calculadora</h4><p class="aj-ayuda">«Como la app» toma los colores del tema que tengas puesto (gris, blanco y rojo, HOME…). En la calculadora, el botón 🎨 tiene además el Modo Diseño para crear los tuyos.</p>
+    const plus = this.cual() === 'plusmax';
+    cont.innerHTML = `<div class="aj-sec"><h4>🧮 ¿Qué calculadora quieres?</h4>
+      <div class="calc-cual"><button class="${plus ? '' : 'on'}" data-cual="normal"><span class="cc-n"><i></i><em></em><em></em><em></em><em></em></span><b>La de siempre</b><small>Con temas, descuento, aumento e IVA</small></button>
+        <button class="${plus ? 'on' : ''}" data-cual="plusmax"><span class="cc-p"><i></i><em></em><em></em><em></em><em></em></span><b>Calculadora PlusMax</b><small>Aluminio, memoria, GT e IVA</small></button></div></div>
+      <div class="aj-sec"><h4>🧮 Temas de la calculadora${plus ? ' de siempre' : ''}</h4><p class="aj-ayuda">«Como la app» toma los colores del tema que tengas puesto (gris, blanco y rojo, HOME…). En la calculadora, el botón 🎨 tiene además el Modo Diseño para crear los tuyos.</p>
       <div class="calc-temas">${temas.map(caja).join('')}</div>
       ${propios.length ? `<h4 style="margin-top:14px">Mis diseños</h4><div class="calc-temas">${propios.map(caja).join('')}</div>` : ''}</div>
       <button class="btn-pri btn-ancho" id="calcIr">${icIn('calculadora')}Abrir la calculadora</button>`;
+    $$('[data-cual]', cont).forEach(b => b.onclick = () => { ponerCalc(b.dataset.cual); this.pintarAjustes(cont); toast('🧮 ' + (b.dataset.cual === 'plusmax' ? 'Calculadora PlusMax puesta' : 'Calculadora de siempre puesta')); });
     $$('.calc-tema', cont).forEach(b => b.onclick = () => {
       const t = b.dataset.de === 'f' ? w.CALCULATOR_THEMES[+b.dataset.i] : w.getCustomThemes()[+b.dataset.i];
       w.setCalculatorTheme(t); this.pintarAjustes(cont); toast('🧮 Calculadora: ' + t.name);
@@ -364,6 +391,9 @@ const Calc = {
     aplicarTema = function(c){ orig(c); Calc.temaApp(); };
   }
 };
+
+function ponerCalc(c, abrirla){ lsSet('ph3-calc-cual', c === 'plusmax' ? 'plusmax' : null); if(abrirla) Calc.abrir(); }
+function iconoPortada(){ return icono('portada'); }
 
 /* ---------- Colores propios de cada apartado (Tareas, Calendario, Agenda, Grabar) ----------
    Cada uno puede tener su tema o «Como la app». Al entrar en el apartado se ponen sus colores
@@ -415,7 +445,7 @@ const AnioPO = {
     if(this.abierto()) return;
     this.y = new Date().getFullYear();
     const v = document.createElement('div'); v.id = 'poAnio'; v.className = 'po-anio';
-    v.innerHTML = `<div class="pa-top"><span class="pa-marca">${icono('agenda')}Agenda</span><button class="pa-x" data-x aria-label="Cerrar">✕</button></div>
+    v.innerHTML = `<div class="pa-top"><span class="pa-marca">${icono('agenda')}Agenda</span><button class="pa-x" data-x aria-label="Cerrar">✕</button><button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button></div>
       <div class="pa-cuerpo" id="paCuerpo"></div><div class="pa-ayuda">Toca un día para abrirlo · desliza para cambiar de año · dos toques para cerrar</div>`;
     document.body.appendChild(v);
     this.pintar();
@@ -503,7 +533,7 @@ const Teams = {
     const R = this.R; if(!R) return; this.leer();
     const man = sumaDias(hoyIso(), 1), chip = (on, attr, t) => `<button class="tm-chip ${on ? 'on' : ''}" ${attr}>${t}</button>`;
     const pers = (App.personas || []).filter(x => x.email);
-    const p = popMio(`<div class="tm-cab"><span class="tm-ic">${icono('teams')}</span><div><h3 class="mp-h">Reunión de Teams</h3><small>Se apunta aquí y se abre Teams para enviarla</small></div></div>
+    const p = popMio(`<div class="tm-cab"><span class="tm-ic">${icono('teams')}</span><div><h3 class="mp-h">Reunión de Teams</h3><small>Se apunta aquí y se abre Teams para enviarla</small></div><button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button></div>
       <input class="mp-input" id="tmTit" placeholder="¿De qué es la reunión? Ej.: Claustro, tutoría…" value="${esc(R.titulo)}" autocomplete="off">
       <div class="tm-et">📅 Día</div>
       <div class="tm-fila">${chip(R.k === hoyIso(), 'data-dia="' + hoyIso() + '"', 'Hoy')}${chip(R.k === man, 'data-dia="' + man + '"', 'Mañana')}<label class="tm-chip tm-fecha ${R.k !== hoyIso() && R.k !== man ? 'on' : ''}">📅 ${fechaCortaB(R.k)}<input type="date" id="tmDia" value="${R.k}"></label></div>
@@ -659,8 +689,11 @@ const Webs = {
   }
 };
 
-/* ---------- Manual: se ve DENTRO de la app (pdf.js), con ✕ para salir, índice y doble toque para volver ---------- */
+/* ---------- Manual (V20.24): un botón por apartado, cada uno con su propio manual ----------
+   Todo va en manual.bin: [4 bytes: largo del índice][índice JSON][archivos]. Dentro hay un archivo .html por apartado y sus imágenes.
+   Se amplía y se reduce con dos dedos (o Ctrl + rueda, o － ＋) y «1:1» lo deja como estaba. En el índice, tocar un tema lleva a él. */
 const Manual = {
+  // PDF.js: lo usa el visor de PDF de Escribir
   async lib(){
     if(window.pdfjsLib) return window.pdfjsLib;
     // V19: PDF.js 6.5 (archivos pdf6.min.js y pdf6.worker.min.js, versión «legacy», funciona también en iPhone/Safari antiguos). Sin el fallo CVE-2024-4367.
@@ -669,61 +702,90 @@ const Manual = {
     window.pdfjsLib = L;
     return L;
   },
+  _paq: null, k: 1, parte: null,
+  paquete(){
+    if(this._paq) return this._paq;
+    this._paq = (async () => {
+      const r = await fetch('manual.bin?v=' + encodeURIComponent(VERSION)); if(!r.ok) throw new Error('manual ' + r.status);
+      const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+      return { partes:ix.partes, trozo:(nom, tipo) => { const x = ix.archivos[nom]; return x ? new Blob([new Uint8Array(b, 4 + n + x[0], x[1])], { type:tipo }) : null; } };
+    })();
+    this._paq.catch(() => { this._paq = null; });
+    return this._paq;
+  },
+  // el nombre que tiene ese botón en tu portada (Escribir y Personal se pueden cambiar)
+  nombre(p){ try{ if(p.k === 'escribir') return Escribir.nombre(); if(p.k === 'web1' || p.k === 'web2') return Webs.nombre(p.k); }catch(e){} return p.t; },
   async abrir(){
     if($('#manualV')) return;
     const v = document.createElement('div'); v.id = 'manualV'; v.className = 'man-v';
-    v.innerHTML = `<div class="man-top"><button class="man-b" data-ind>☰ Índice</button><span class="man-pg" id="manPg">Cargando…</span><button class="man-x" data-x aria-label="Salir del manual">✕</button></div>
+    v.innerHTML = `<div class="man-top"><button class="man-b" data-partes hidden aria-label="Volver a los botones del manual">‹</button><b class="man-tit" id="manTit">📖 Manual</b>
+        <button class="man-b man-ind" data-ind hidden>☰ Índice</button><button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button></div>
       <div class="man-cuerpo" id="manCuerpo"><div class="man-cargando">📖 Abriendo el manual…</div></div>
-      <div class="man-indice" id="manIndice" hidden></div>
-      <div class="man-ayuda">✕ o <b>doble toque</b> para volver a la app</div>`;
+      <div class="man-zoom" id="manZoom" hidden><button data-z="-" aria-label="Más pequeño">－</button><button data-z="1" id="manUno">Tamaño normal</button><button data-z="+" aria-label="Más grande">＋</button></div>`;
     document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('man-ver'));
-    this._tecla = e => { if(e.key === 'Escape') this.cerrar(); }; addEventListener('keydown', this._tecla);
-    history.pushState({ manual:1 }, ''); this._pop = () => this.cerrar(true); addEventListener('popstate', this._pop);
-    v.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return;
-      if('x' in b.dataset) this.cerrar(); else if('ind' in b.dataset) this.indice(); else if(b.dataset.p) this.ir(+b.dataset.p); });
-    // doble toque / doble clic → volver a la app
-    let ult = 0, ux = 0, uy = 0;
-    $('#manCuerpo').addEventListener('touchend', e => { const t = e.changedTouches[0]; if(!t || e.touches.length) return; const n = Date.now();
-      if(n - ult < 320 && Math.hypot(t.clientX - ux, t.clientY - uy) < 40){ e.preventDefault(); this.cerrar(); } ult = n; ux = t.clientX; uy = t.clientY; }, { passive:false });
-    $('#manCuerpo').addEventListener('dblclick', () => this.cerrar());
+    this._tecla = e => { if(e.key === 'Escape') this.parte ? this.verPartes() : this.cerrar(); }; addEventListener('keydown', this._tecla);
+    history.pushState({ manual:1 }, '');
+    this._pop = () => { if(this.parte){ history.pushState({ manual:1 }, ''); this.verPartes(); } else this.cerrar(true); }; addEventListener('popstate', this._pop);
+    v.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+      if('partes' in d) this.verPartes(); else if('ind' in d) this.irA(0); else if(d.parte) this.verParte(d.parte);
+      else if(d.z) this.zoom(d.z === '1' ? 1 : this.k * (d.z === '+' ? 1.25 : .8)); else if(d.sec != null) this.irA(+d.sec); });
+    this.gestos($('#manCuerpo'));
+    this.parte = null; await this.verPartes();
+  },
+  async verPartes(){
+    const c = $('#manCuerpo'); if(!c) return; this.parte = null; this.soltarUrls();
+    $('#manTit').textContent = '📖 Manual'; $('#manualV [data-partes]').hidden = true; $('#manualV [data-ind]').hidden = true; $('#manZoom').hidden = true;
     try{
-      const L = await this.lib();
-      this.pdf = await L.getDocument({ isEvalSupported:false, url:'manual.pdf?v=' + encodeURIComponent(VERSION) + '-' + new Date().toISOString().slice(0, 10) }).promise;
-      const c = $('#manCuerpo'); if(!c) return; c.innerHTML = '';
-      const W = Math.min(c.clientWidth - 16, 900), n = this.pdf.numPages;
-      const p1 = await this.pdf.getPage(1), vp = p1.getViewport({ scale:1 }), alto = Math.round(W * vp.height / vp.width);
-      for(let i = 1; i <= n; i++){ const d = document.createElement('div'); d.className = 'man-hoja'; d.dataset.n = i; d.style.height = alto + 'px'; d.style.width = W + 'px'; c.appendChild(d); }
-      const pintar = async d => { if(d._ok) return; d._ok = true; const pg = await this.pdf.getPage(+d.dataset.n);
-        const r = Math.min(2.5, (window.devicePixelRatio || 1) * 1.15), esc = W / pg.getViewport({ scale:1 }).width, vw = pg.getViewport({ scale:esc * r });
-        const cv = document.createElement('canvas'); cv.width = vw.width; cv.height = vw.height; cv.style.width = W + 'px'; cv.style.height = alto + 'px';
-        await pg.render({ canvasContext:cv.getContext('2d', { willReadFrequently:true }), viewport:vw }).promise; d.appendChild(cv); };
-      this._pintar = pintar;
-      const io = new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting){ pintar(e.target); const s = e.target.nextElementSibling; s && pintar(s); } }), { root:c, rootMargin:'600px 0px' });
-      $$('.man-hoja', c).forEach(d => io.observe(d));
-      const cuenta = () => { const hs = $$('.man-hoja', c), y = c.scrollTop + c.clientHeight / 3; let k = 1; hs.forEach(h => { if(h.offsetTop <= y) k = +h.dataset.n; }); $('#manPg').textContent = 'Página ' + k + ' de ' + n; };
-      c.addEventListener('scroll', cuenta, { passive:true }); cuenta();
-      this.marcas = await this.pdf.getOutline().catch(() => null);
-    }catch(e){ console.warn(e); const c = $('#manCuerpo'); if(c) c.innerHTML = '<div class="man-cargando">No se ha podido abrir el manual. ¿Hay internet?</div>'; }
+      const q = await this.paquete(); if(!$('#manualV')) return;
+      c.innerHTML = `<p class="man-que">¿Qué parte quieres leer?</p><div class="man-partes">${q.partes.map(p => `<button data-parte="${esc(p.k)}"><span class="man-ic">${p.k === 'bloc' ? icono('bloc') : icono(p.ico)}</span><span class="man-tx"><b>${esc(this.nombre(p))}</b><small>${esc(p.s)}</small></span></button>`).join('')}</div><p class="man-ver">Manual de la ${esc(VERSION)}</p>`;
+      c.scrollTop = 0; c.scrollLeft = 0;
+    }catch(e){ console.warn(e); c.innerHTML = '<div class="man-cargando">No se ha podido abrir el manual. ¿Hay internet?</div>'; }
   },
-  async pagDe(dest){ try{ if(typeof dest === 'string') dest = await this.pdf.getDestination(dest); return (await this.pdf.getPageIndex(dest[0])) + 1; }catch(e){ return null; } },
-  async indice(){
-    const x = $('#manIndice'); if(!x) return;
-    if(!x.hidden){ x.hidden = true; return; }
-    if(!this.marcas){ this.ir(2); return; }
-    if(!x._hecho){
-      const fila = async (m, sub) => { const p = await this.pagDe(m.dest); return p ? `<button class="man-it ${sub ? 'sub' : ''}" data-p="${p}"><span>${esc(m.title)}</span><em>${p}</em></button>` : ''; };
-      let h = ''; for(const m of this.marcas){ h += await fila(m, false); for(const s of (m.items || [])) h += await fila(s, true); }
-      x.innerHTML = h; x._hecho = true;
-    }
-    x.hidden = false;
+  async verParte(k){
+    const q = await this.paquete(), p = q.partes.find(x => x.k === k), c = $('#manCuerpo'); if(!p || !c) return;
+    this.soltarUrls(); this.parte = k;
+    const html = await q.trozo(p.f + '.html', 'text/html').text(); if(this.parte !== k || !$('#manualV')) return;
+    $('#manTit').textContent = this.nombre(p); $('#manualV [data-partes]').hidden = false; $('#manualV [data-ind]').hidden = false; $('#manZoom').hidden = false;
+    c.innerHTML = '<div class="man-caja"><article class="man-doc" id="manDoc"></article></div>';
+    const d = $('#manDoc'); d.innerHTML = html;
+    this._urls = []; $$('img[data-img]', d).forEach(i => { const b = q.trozo(i.dataset.img, 'image/jpeg'); if(b){ const u = URL.createObjectURL(b); this._urls.push(u); i.onload = () => this.medir(); i.src = u; } });
+    this.k = 1; this.medir(); c.scrollTop = 0; c.scrollLeft = 0; this.marcarUno();
   },
-  ir(p){ const c = $('#manCuerpo'), d = c && $(`.man-hoja[data-n="${p}"]`, c); const x = $('#manIndice'); if(x) x.hidden = true; if(d){ if(this._pintar){ this._pintar(d); d.nextElementSibling && this._pintar(d.nextElementSibling); } c.scrollTop = d.offsetTop - 8; } },
+  soltarUrls(){ (this._urls || []).forEach(u => URL.revokeObjectURL(u)); this._urls = []; },
+  // el texto se coloca una sola vez al ancho de la pantalla y se amplía entero, como una hoja
+  medir(){ const c = $('#manCuerpo'), d = $('#manDoc'); if(!c || !d) return; const W = Math.min(c.clientWidth, 820); d.style.width = W + 'px'; d.style.transform = `scale(${this.k})`;
+    const x = d.parentNode; x.style.width = Math.round(W * this.k) + 'px'; x.style.height = Math.round(d.offsetHeight * this.k) + 'px'; },
+  zoom(k, px, py){
+    const c = $('#manCuerpo'), d = $('#manDoc'); if(!d) return; k = Math.max(.5, Math.min(4, k)); if(Math.abs(k - 1) < .04) k = 1;
+    const r = c.getBoundingClientRect(), a = d.parentNode.getBoundingClientRect(); px = px == null ? r.left + r.width / 2 : px; py = py == null ? r.top + r.height / 3 : py;
+    const fx = (px - a.left) / this.k, fy = (py - a.top) / this.k;       // el punto del texto que hay bajo los dedos se queda donde está
+    this.k = k; this.medir(); const n = d.parentNode.getBoundingClientRect(); c.scrollLeft += n.left + fx * k - px; c.scrollTop += n.top + fy * k - py; this.marcarUno();
+  },
+  marcarUno(){ const b = $('#manUno'); if(b){ b.classList.toggle('on', this.k !== 1); b.textContent = this.k === 1 ? 'Tamaño normal' : '↺ Tamaño normal'; } },
+  gestos(c){
+    let P = null, ult = 0, ux = 0, uy = 0, fin = 0;
+    const dos = e => { const [a, b] = e.touches; return { d:Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x:(a.clientX + b.clientX) / 2, y:(a.clientY + b.clientY) / 2 }; };
+    c.addEventListener('touchstart', e => { if(e.touches.length === 2 && $('#manDoc')){ e.preventDefault(); const p = dos(e); P = { ...p, k:this.k }; } }, { passive:false });
+    c.addEventListener('touchmove', e => { if(!P || e.touches.length !== 2) return; e.preventDefault(); const p = dos(e); c.scrollLeft -= p.x - P.x; c.scrollTop -= p.y - P.y; P.x = p.x; P.y = p.y; this.zoom(P.k * p.d / P.d, p.x, p.y); }, { passive:false });
+    c.addEventListener('touchend', e => { if(P){ if(e.touches.length < 2){ P = null; fin = Date.now(); } return; }
+      // doble toque en el texto → volver a la app (como antes)
+      const t = e.changedTouches[0]; if(!t || e.touches.length || !this.parte || e.target.closest('button') || Date.now() - fin < 600) return; const n = Date.now();
+      if(n - ult < 320 && Math.hypot(t.clientX - ux, t.clientY - uy) < 40){ e.preventDefault(); this.cerrar(); return; } ult = n; ux = t.clientX; uy = t.clientY; }, { passive:false });
+    ['gesturestart', 'gesturechange'].forEach(t => c.addEventListener(t, e => e.preventDefault(), { passive:false }));   // Safari: que no amplíe toda la app
+    c.addEventListener('dblclick', e => { if(this.parte && !e.target.closest('button') && Date.now() - fin > 600) this.cerrar(); });
+    c.addEventListener('wheel', e => { if(!(e.ctrlKey || e.metaKey) || !$('#manDoc')) return; e.preventDefault(); this.zoom(this.k * Math.exp(-e.deltaY * .004), e.clientX, e.clientY); }, { passive:false });
+    this._med = () => { if(this.parte) this.medir(); }; addEventListener('resize', this._med);
+  },
+  // 0 = el índice (arriba del todo); 1, 2, 3… = cada tema
+  irA(n){ const c = $('#manCuerpo'), d = $('#manDoc'); if(!d) return; const el = n ? $(`[data-tema="${n}"]`, d) : null; const y = el ? el.offsetTop * this.k - 10 : 0;
+    c.scrollTo({ left:0, top:Math.max(0, y), behavior:Math.abs(c.scrollTop - y) > 1800 || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if(el){ el.classList.remove('man-aqui'); void el.offsetWidth; el.classList.add('man-aqui'); } },
   cerrar(desdeAtras){
     const v = $('#manualV'); if(!v) return;
-    removeEventListener('keydown', this._tecla); removeEventListener('popstate', this._pop);
+    removeEventListener('keydown', this._tecla); removeEventListener('popstate', this._pop); removeEventListener('resize', this._med);
     if(!desdeAtras && history.state && history.state.manual) history.back();
-    v.classList.remove('man-ver'); setTimeout(() => v.remove(), 200);
-    if(this.pdf){ try{ this.pdf.destroy(); }catch(e){} this.pdf = null; }
+    this.parte = null; this.soltarUrls();
+    v.id = 'manualFuera'; v.classList.remove('man-ver'); setTimeout(() => v.remove(), 200);
   }
 };
 function abrirManual(){ Manual.abrir(); }

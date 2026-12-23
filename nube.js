@@ -224,15 +224,19 @@ const Nube = {
 
     this.subs.push(this.col('tareas').onSnapshot(async snap => {
       if(this.tid !== tid) return;
-      const n = this._snapT = (this._snapT || 0) + 1, docs = snap.docs.map(d => limpiarDato(d.data()));
+      const n = this._snapT = (this._snapT || 0) + 1, docs = Recientes.mezclar(snap.docs.map(d => limpiarDato(d.data())));   // V20.24: lo que acabas de mover manda
       for(const ch of snap.docChanges()){
         if(ch.type === 'removed') await _orig.borrar('tareas', ch.doc.id);
-        else await _orig.poner('tareas', limpiarDato(ch.doc.data()));
+        else await _orig.poner('tareas', docs.find(d => d.id === ch.doc.id) || limpiarDato(ch.doc.data()));
       }
       // V20.20: si mientras tanto ha llegado otro aviso más nuevo, manda ese (antes uno viejo podía pisar al nuevo
       // y la tarjeta que acababas de mover volvía a su columna de antes)
       if(n !== this._snapT || this.tid !== tid) return;
       App.tareas = docs;
+      // si la nube sigue diciendo otra cosa cuando pasan esos segundos (p. ej. lo cambió otra persona), al final vale lo de la nube
+      clearTimeout(this._tRec); if(Object.keys(Recientes.m).length) this._tRec = setTimeout(() => { if(n !== this._snapT || this.tid !== tid) return;
+        const L = snap.docs.map(d => limpiarDato(d.data())), dif = L.some(d => { const t = App.tareas.find(x => x.id === d.id); return t && (t.colId !== d.colId || t.actualizada !== d.actualizada); });
+        if(dif){ App.tareas = L; contarMedia().then(pintarTodo); } }, Recientes.MS + 300);
       await contarMedia(); pintarTodo();
       this.pintarEstado();
     }, e => this.errorSub(e)));
@@ -354,6 +358,7 @@ const Nube = {
   },
   // Vuelve a poner un tablero de la copia. Si ya no existe (o ya no estás en él), se crea uno nuevo tuyo con sus tareas.
   async restaurarTablero(b, modo){
+    Recientes.m = {};   // al recuperar una copia manda la copia, no lo último que tocaste
     // V19.6: espera a tener la lista de tableros (antes, si aún no había llegado, creaba tableros repetidos «(copia)»)
     for(let i = 0; i < 40 && this.listos < 2; i++) await new Promise(r => setTimeout(r, 250));
     if(this.listos < 2) throw new Error('Tu cuenta aún está conectando. Espera un momento y vuelve a intentarlo.');
@@ -531,8 +536,12 @@ const Nube = {
       else if(a === 'ajustes'){ if(N.esDueno()) N.subirConfig(); }   // V19: las columnas del tablero solo las cambia el dueño
       else if(TIPOS_MEDIA.includes(a)) N.subirMedia(a, o);
     };
-    DB.poner = async (a, o) => { const r = await _orig.poner(a, o); subirDoc(a, o); return r; };
-    DB.ponerVarios = async (a, l) => { const r = await _orig.ponerVarios(a, l); l.forEach(o => subirDoc(a, o)); return r; };
+    // V20.24: las tareas salen hacia la nube ANTES de esperar al almacén del aparato, y las que cambian juntas van en un solo envío
+    // (antes salían después y una a una: si movías otra tarea enseguida, llegaba un aviso con la lista a medias)
+    const subirTareas = l => { if(!N.activa || !l.length) return;
+      for(let i = 0; i < l.length; i += 200){ const b = N.db.batch(); l.slice(i, i + 200).forEach(o => b.set(N.col('tareas').doc(o.id), limpioFS(limpiaTarea(o)))); b.commit().catch(e => console.warn(e)); } };
+    DB.poner = async (a, o) => { if(a === 'tareas'){ subirTareas([o]); return _orig.poner(a, o); } const r = await _orig.poner(a, o); subirDoc(a, o); return r; };
+    DB.ponerVarios = async (a, l) => { if(a === 'tareas'){ subirTareas(l); return _orig.ponerVarios(a, l); } const r = await _orig.ponerVarios(a, l); l.forEach(o => subirDoc(a, o)); return r; };
     DB.borrar = async (a, id) => {
       const r = await _orig.borrar(a, id);
       if(N.activa){

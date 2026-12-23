@@ -197,7 +197,7 @@ const Seguro = {
     if(file && movil && navigator.canShare && navigator.share){
       let puede = false; try{ puede = navigator.canShare({ files:[file] }); }catch(e){}
       if(puede){
-        navigator.share({ files:[file], title:nom })
+        navigator.share({ files:[file] })   // V20.24: solo el archivo (con «title», el iPhone guardaba además un .txt con el nombre: 2 archivos)
           .then(() => toast('💾 Copia «' + nom + '» lista. Si elegiste «Guardar en Archivos», está en la carpeta que escogiste', null, null, 5000))
           .catch(e => { if(e && e.name === 'AbortError') toast('No se ha guardado la copia (cancelado). Pulsa otra vez «Guardar copia» si la quieres', null, null, 4500);
                         else { descargar(blob, nom); toast('💾 Copia «' + nom + '» descargada', null, null, 4000); } });

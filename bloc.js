@@ -647,7 +647,7 @@ const Bloc = {
       const blob = doc.output('blob'), nombre = (h.nombre || 'hoja').replace(/[^\w\- áéíóúñç]/gi, '').trim().slice(0, 40) + '.pdf';
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
-        try{ await navigator.share({ files:[file], title:nombre }); }catch(e){ if(e.name !== 'AbortError') descargar(blob, nombre); }
+        try{ await navigator.share({ files:[file] }); }catch(e){ if(e.name !== 'AbortError') descargar(blob, nombre); }
       } else descargar(blob, nombre);
       toast('📄 PDF «' + nombre + '» listo (' + tamTxt(blob.size) + ')');
     }catch(e){ console.warn(e); toast('⚠️ No se pudo hacer el PDF'); }

@@ -22,7 +22,7 @@ const Traduce = {
     const ult = (() => { try{ return JSON.parse(lsGet(this.K + '-ahora') || 'null'); }catch(e){ return null; } })();
     const v = document.createElement('div'); v.id = 'trV'; v.className = 'tr-v';
     v.innerHTML = `
-      <div class="tr-top"><button class="tr-x" data-x aria-label="Cerrar">✕</button><h2>🌐 Traducción</h2><button class="tr-b tr-hist" data-hist aria-label="Anteriores">🕘</button></div>
+      <div class="tr-top"><button class="tr-b tr-hist" data-hist aria-label="Anteriores">🕘</button><h2>🌐 Traducción</h2><button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button></div>
       <div class="tr-idis">
         <select id="trDe" aria-label="Hablo en">${this.opciones(c.de)}</select>
         <button class="tr-swap" data-swap aria-label="Cambiar los idiomas">⇄</button>
@@ -49,7 +49,7 @@ const Traduce = {
     const T = $('#trTxt', v);
     if(ult && ult.t){ T.value = ult.t; }
     this.pintarIdis();
-    if(ult && ult.r && ult.a === c.a && ult.t === T.value) this.ponerRes(ult.r); else if(T.value.trim()) this.traducirYa();
+    if(ult && ult.r && ult.a === c.a && ult.t === T.value) this.ponerRes(ult.r); else if(T.value.trim()) setTimeout(() => { if(!this._pregunta && $('#trV')) this.traducirYa(); }, 0);
     T.addEventListener('input', () => { this.guardarAhora(); clearTimeout(this._t); $('#trEst2').textContent = T.value.trim() ? '…' : ''; this._t = setTimeout(() => this.traducirYa(), Voz.activo ? 900 : 650); });
     $('#trDe', v).onchange = e => { this.cambiarIdi('de', e.target.value); };
     $('#trA', v).onchange = e => { this.cambiarIdi('a', e.target.value); };
@@ -68,7 +68,16 @@ const Traduce = {
     });
     this._tecla = e => { if(e.key === 'Escape' && !$('#popup.abierto') && !$('.mp-velo')) this.cerrar(); }; addEventListener('keydown', this._tecla);
     history.pushState({ traduce:1 }, ''); this._pop = () => this.cerrar(true); addEventListener('popstate', this._pop);
+    if(ult && (ult.t || '').trim()) this.preguntarNueva(ult.t);
     try{ speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => this.pintarBotones(); }catch(e){}
+  },
+  // V20.24: al entrar, si quedaba algo de la última vez, pregunta si quieres empezar en blanco
+  async preguntarNueva(t){
+    this._pregunta = true;
+    const v = await popup({ tit:'🌐 Traducción', html:`<p>¿Quieres empezar de nuevo, con la hoja en blanco?</p><p class="tr-antes">«${esc(t.trim().slice(0, 110))}${t.trim().length > 110 ? '…' : ''}»</p><p class="aj-ayuda">Lo de antes no se pierde: queda en 🕘 Anteriores.</p>`,
+      botones:[{ txt:'Seguir', val:false }, { txt:'🧹 Empezar de nuevo', cls:'btn-pri', val:true }] });
+    this._pregunta = false; if(!$('#trV')) return;
+    if(v) this.nueva(); else if(!this._res) this.traducirYa();
   },
   opciones(sel){ return Object.entries(this.IDI).map(([k, x]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${x.ban} ${x.nom}</option>`).join(''); },
   cerrar(desdeAtras){
@@ -235,7 +244,7 @@ const Traduce = {
   /* ---------- Nueva y anteriores ---------- */
   nueva(){
     if(Voz.activo) Voz.parar(); try{ speechSynthesis.cancel(); }catch(e){}
-    this.alHistorial();
+    this.alHistorial(); this._n = (this._n || 0) + 1;   // si venía una traducción de camino, ya no vale
     $('#trTxt').value = ''; this.ponerRes(''); $('#trEst2').textContent = ''; this.guardarAhora();
     setTimeout(() => $('#trTxt').focus(), 50);
   },

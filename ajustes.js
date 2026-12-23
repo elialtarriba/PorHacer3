@@ -20,7 +20,7 @@ const Ajustes = {
     { k:'agenda',   ico:'agenda',     t:'Agenda',              s:'Cómo se ve al abrirla · colores' },
     { k:'tickets',  ico:'tickets',    t:'Tickets',             s:'Colores de los tickets' },
     { k:'sitios',   ico:'sitios',     t:'Sitios',              s:'Colores · el color de cada casa' },
-    { k:'calc',     ico:'calculadora',t:'Calculadora',         s:'Temas de la calculadora' },
+    { k:'calc',     ico:'calculadora',t:'Calculadora',         s:'La de siempre o la PlusMax · temas' },
     { k:'bloc',     ico:'bloc',       t:'Notas secretas',      s:'Contraseña y copia' },
     { k:'grabar',   ico:'grabar',     t:'Grabar',              s:'Dónde se guardan las notas · colores' },
     { k:'escribir', ico:'escribir',   t:'Escribir',            s:'El nombre del botón · cómo funciona' },
@@ -351,10 +351,8 @@ const Ajustes = {
     return this.nota('💡 La app ya hace <b>sola</b> una copia de cada apartado cada día. Aun así, guarda de vez en cuando una copia en iCloud (por ejemplo en «Copies Seg»). <b>No subas nunca estos archivos a GitHub</b>: tienen tus datos.')
       + this.tarjeta('🛟 Copias automáticas', '<button class="btn-pri btn-ancho" id="sgAuto">🕒 Ver y recuperar</button>',
           'Cada día, al abrir la app, se guarda sola una copia de Tareas, Listas, Agenda, Tickets, Sitios, Notas secretas, Bloc de notas y Escribir: los últimos 14 días en este aparato y 10 días en tu cuenta. Si un día falta algo, recupéralo de aquí. (Las fotos y las grabaciones no van en estas copias.)')
-      + this.tarjeta('⚡ Copia rápida', `<div class="sg-rapidas">${[['sitios','🏡','Sitios'],['listas,agenda','📝','Listas y Agenda'],['tareas','✅','Tareas y Calendario'],[Seguro.SECC.map(x => x.k).join(),'💾','Todo']].map(([k, ic, t]) => `<button class="${k.includes(',') && k.split(',').length > 2 ? 'btn-pri' : 'btn-sec'}" data-sgr="${k}"><span>${ic}</span>${t}</button>`).join('')}</div>`,
-          'Un toque y se guarda solo ese apartado: si has cambiado algo de Sitios, guarda solo Sitios. «Todo» guarda <b>PorHacer_Todo_fecha.json</b>, con todos los apartados.')
-      + this.tarjeta('💾 Hacer una copia', `<div class="gen-que">${marca}</div><div class="gen-btns"><button class="btn-pri" id="sgExp">⬇️ Guardar copia</button><button class="btn-sec" id="sgImp">⬆️ Recuperar de un archivo</button></div><input type="file" id="sgImpIn" accept=".json,application/json" hidden>`,
-          'Con todo marcado se guarda <b>PorHacer_Todo_fecha.json</b>; si marcas solo un apartado, solo ese. Al recuperar eliges qué apartados y si <b>juntar</b> (nada se borra y <b>nada se repite</b>) o <b>dejarlo como en la copia</b>. También sirve para las copias de antes y para las de HOME.')
+      + this.tarjeta('💾 Hacer una copia', `<div class="sg-rapidas"><button class="btn-sec" id="sgTodo">☑️ Marcar todo</button><button class="btn-sec" id="sgNada">⬜️ Quitar todo</button></div><div class="gen-que">${marca}</div><div class="gen-btns"><button class="btn-pri" id="sgExp">⬇️ Guardar copia</button><button class="btn-sec" id="sgImp">⬆️ Recuperar de un archivo</button></div><input type="file" id="sgImpIn" accept=".json,application/json" hidden>`,
+          'Marca lo que quieres guardar: todo, o solo un apartado. Se guarda <b>un solo archivo</b> (con todo marcado, <b>PorHacer_Todo_fecha.json</b>). Al recuperar eliges qué apartados y si <b>juntar</b> (nada se borra y <b>nada se repite</b>) o <b>dejarlo como en la copia</b>. También sirve para las copias de antes y para las de HOME.')
       + this.tarjeta('🧹 Quitar repetidos', '<button class="btn-sec btn-ancho" id="sgRep">🧹 Buscar repetidos</button>', 'Busca tickets, notas de la agenda, puntos de las listas, cosas de los sitios y tareas que estén dos veces. Te enseña cuántos hay antes de quitarlos.')
       + '<p class="cc-o">Otras copias:</p>'
       + this.acord('tareas', '📊', 'Espacio y copia de las tareas', 'Fotos, vídeos y audios de las tareas · espacio usado', '<div id="ajCopias"></div>')
@@ -370,7 +368,10 @@ const Ajustes = {
     $('#sgAuto', cont).onclick = () => Seguro.verAutomaticas();
     $('#sgRep', cont).onclick = () => Seguro.quitarRepetidos();
     $('#sgExp', cont).onclick = ev => { const q = $$('[data-sg]', cont).filter(i => i.checked).map(i => i.dataset.sg); if(!q.length){ toast('Marca al menos un apartado'); return; } Seguro.exportar(q, ev.currentTarget); };
-    $$('[data-sgr]', cont).forEach(b => b.onclick = ev => Seguro.exportar(b.dataset.sgr.split(','), ev.currentTarget));
+    const casillas = $$('[data-sg]', cont), texto = () => { const n = casillas.filter(i => i.checked).length; $('#sgExp', cont).textContent = n === casillas.length ? '⬇️ Guardar todo' : n ? '⬇️ Guardar ' + (n === 1 ? 'este apartado' : 'estos ' + n + ' apartados') : '⬇️ Guardar copia'; };
+    casillas.forEach(i => i.onchange = texto); texto();
+    $('#sgTodo', cont).onclick = () => { casillas.forEach(i => i.checked = true); texto(); };
+    $('#sgNada', cont).onclick = () => { casillas.forEach(i => i.checked = false); texto(); };
     $('#sgImp', cont).onclick = () => $('#sgImpIn', cont).click();
     $('#sgImpIn', cont).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) Seguro.importar(f); };
   },

@@ -441,6 +441,7 @@ function deslizarBorrar(cont, alBorrar, op){
   cont.addEventListener('pointerdown', e => { const cara = e.target.closest('.desl-cara'); if(!cara || e.button > 0 || e.target.closest('textarea,input,select,label') || cara.closest('.ed')) return; D = { cara, fila:cara.closest('.desl-fila'), x:e.clientX, y:e.clientY, dx:0, mov:false, id:e.pointerId }; });
   cont.addEventListener('pointermove', e => {
     if(!D || e.pointerId !== D.id) return;
+    if(D.fila.classList.contains('vert')){ D = null; return; }   // V20.24: ya se está deslizando hacia arriba o abajo
     const der = op.alDerecha && D.fila.querySelector('.desl-der'), rdx = e.clientX - D.x, dx = der ? rdx : Math.min(0, rdx), dy = e.clientY - D.y;
     if(!D.mov){ if(Math.abs(rdx) < 8) return; if(Math.abs(dy) > Math.abs(rdx)){ D = null; return; } D.mov = true; try{ D.cara.setPointerCapture(e.pointerId); }catch(_){} D.fila.classList.add('desliza'); }
     D.dx = dx; D.cara.style.transform = `translateX(${dx}px)`; D.fila.classList.toggle('dir-der', dx > 0); D.fila.classList.toggle('listo', Math.abs(dx) > UMBRAL);
@@ -465,6 +466,37 @@ function deslizarBorrar(cont, alBorrar, op){
   cont.addEventListener('pointerup', suelta); cont.addEventListener('pointercancel', suelta);
   // después de deslizar no cuenta como «tocar»
   cont.addEventListener('click', e => { if(Date.now() - (cont._sinClick || 0) < 400){ e.stopPropagation(); e.preventDefault(); } }, true);
+}
+/* V20.24 · Deslizar una fila hacia ABAJO o hacia ARRIBA (Sitios: seleccionar / color). La fila necesita .desl-aba y .desl-arr.
+   Con el dedo no puede chocar con desplazar la lista: si la lista cabe entera, vale desde cualquier punto de la fila;
+   si es larga, se empieza desde el cuadradito de la izquierda o dejando el dedo quieto un momento. Con el ratón, siempre. */
+function deslizarVertical(cont, op){
+  let V = null; const UMBRAL = 38, TOPE = 48;
+  const nueva = (t, x, y) => { const cara = t.closest && t.closest('.desl-cara'); if(!cara || t.closest('.st-mas,textarea,input,select')) return null;
+    const fila = cara.closest('.desl-fila'); if(!fila || !fila.querySelector('.desl-aba')) return null; return { cara, fila, x, y, dy:0, on:false, libre:false }; };
+  // ¿se ven todas las filas a la vez? (entonces no hace falta desplazar la lista)
+  const cabe = () => { const fs = cont.querySelectorAll('.desl-fila'), c = cont.getBoundingClientRect(); return !!fs.length && fs[0].getBoundingClientRect().top >= c.top - 2 && fs[fs.length - 1].getBoundingClientRect().bottom <= c.bottom + 2; };
+  const mover = dy => { V.dy = dy; const d = Math.max(-TOPE, Math.min(TOPE, dy));
+    V.cara.style.transform = `translateY(${d}px)`; V.fila.classList.add('vert'); V.fila.classList.toggle('abajo', dy > 0); V.fila.classList.toggle('arriba', dy < 0); V.fila.classList.toggle('vlisto', Math.abs(dy) > UMBRAL); };
+  const soltar = cancela => { if(!V) return; const v = V; V = null; clearTimeout(v.tm); v.cara.classList.remove('agarrada'); if(!v.on) return;
+    cont._sinClick = Date.now(); v.cara.style.transition = 'transform .18s'; v.cara.style.transform = '';
+    setTimeout(() => { v.fila.classList.remove('vert', 'abajo', 'arriba', 'vlisto'); v.cara.style.transition = '';
+      if(cancela || Math.abs(v.dy) <= UMBRAL) return; const id = v.fila.dataset.id; v.dy > 0 ? op.alAbajo(id, v.fila) : op.alArriba(id, v.fila); }, 180); };
+  cont.addEventListener('touchstart', e => { if(e.touches.length > 1){ soltar(true); return; } const t = e.touches[0]; V = nueva(e.target, t.clientX, t.clientY); if(!V) return;
+    V.libre = cabe() || !!e.target.closest('.st-thumb');
+    if(!V.libre){ const v = V; v.tm = setTimeout(() => { if(V !== v) return; v.libre = true; v.cara.classList.add('agarrada'); try{ navigator.vibrate && navigator.vibrate(12); }catch(_){} }, 260); } }, { passive:true });
+  cont.addEventListener('touchmove', e => { if(!V) return; const t = e.touches[0], dx = t.clientX - V.x, dy = t.clientY - V.y;
+    if(!V.on){
+      if(V.libre && Math.abs(dy) >= Math.abs(dx) && e.cancelable) e.preventDefault();
+      if(Math.hypot(dx, dy) < 8) return;
+      if(!V.libre || Math.abs(dx) > Math.abs(dy)){ soltar(true); return; }
+      V.on = true; }
+    if(e.cancelable) e.preventDefault(); mover(dy); }, { passive:false });
+  cont.addEventListener('touchend', () => soltar(false)); cont.addEventListener('touchcancel', () => soltar(true));
+  cont.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse' || e.button) return; V = nueva(e.target, e.clientX, e.clientY); if(V) V.raton = true; });
+  addEventListener('pointermove', e => { if(!V || !V.raton || e.pointerType !== 'mouse') return; if(!e.buttons){ soltar(true); return; } const dx = e.clientX - V.x, dy = e.clientY - V.y;
+    if(!V.on){ if(Math.hypot(dx, dy) < 8) return; if(Math.abs(dx) > Math.abs(dy)){ V = null; return; } V.on = true; } mover(dy); });
+  addEventListener('pointerup', e => { if(V && V.raton && e.pointerType === 'mouse') soltar(false); });
 }
 const icIn = n => `<span class="ic-in">${icono(n)}</span>`;
 const capital = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -594,13 +626,13 @@ function verPdf(hojas, blob, nombre, op){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(ios && navigator.canShare && navigator.canShare({ files:[file] })){
         toast('🖨 En la hoja que sale, baja y toca «Imprimir»', null, null, 5000);
-        try{ await navigator.share({ files:[file], title:nombre }); }catch(err){ if(err.name !== 'AbortError') zonaImp.imprimir(); }
+        try{ await navigator.share({ files:[file] }); }catch(err){ if(err.name !== 'AbortError') zonaImp.imprimir(); }
       } else zonaImp.imprimir();
     }
     else if('g' in b.dataset){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
-        try{ await navigator.share({ files:[file], title:nombre }); toast('📄 PDF «' + nombre + '» listo'); }catch(err){ if(err.name !== 'AbortError') descargar(blob, nombre); }
+        try{ await navigator.share({ files:[file] }); toast('📄 PDF «' + nombre + '» listo'); }catch(err){ if(err.name !== 'AbortError') descargar(blob, nombre); }
       } else { descargar(blob, nombre); toast('📄 PDF «' + nombre + '» guardado'); }
     } });
 }

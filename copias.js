@@ -61,6 +61,7 @@ const Copias = {
     return copia;
   },
   async meter(c, modo, usarAjustes){
+    Recientes.m = {};
     if(modo === 'sustituir'){ for(const a of ['tareas','personas','fotos','videos','audios']) await DB.vaciar(a); }
     await DB.ponerVarios('tareas', c.tareas || []);
     await DB.ponerVarios('personas', c.personas || []);

@@ -132,7 +132,7 @@ const Grabar = {
     }
     const file = new File([n.blob], nombre, { type:n.tipo || 'audio/mpeg' });
     if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
-      try{ await navigator.share({ files:[file], title:nombre }); return; }catch(e){ if(e.name === 'AbortError') return; }
+      try{ await navigator.share({ files:[file] }); return; }catch(e){ if(e.name === 'AbortError') return; }
     }
     descargar(n.blob, nombre); toast('⬇️ «' + nombre + '» guardada');
   },

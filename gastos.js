@@ -299,6 +299,7 @@ const Gastos = {
           <button class="gx-cerrar" data-gxcerrar aria-label="Cerrar la lista">‹ Cerrar</button>
           <input class="gx-tit" id="gxTit" maxlength="40" aria-label="Nombre de la lista" autocomplete="off">
           <button class="gx-mas" data-nueva aria-label="Añadir una nota">＋</button>
+          <button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button>
         </div>
         <div class="gx-buscar gx-buscar-arriba"><span>🔍</span><input id="gxQ" type="search" placeholder="Buscar en todas las pestañas…" autocomplete="off" enterkeyhint="search"></div>
         <div class="gx-filtros gx-filtros-arriba">

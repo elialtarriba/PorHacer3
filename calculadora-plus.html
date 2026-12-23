@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Calculadora PlusMax · PorHacer3</title>
+<link rel="icon" href="logo.png" type="image/png">
+<style>
+/* V20.24 · Calculadora PlusMax: aluminio cepillado, pantalla azul y teclas con relieve. Es independiente de calculadora.html (la de siempre). */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:root{--dark:#3a3a3c;--accent:#e5201c;--card:#fff;--line:#ddd;--accent2:#ff5a4f;--tile1:#fff;--tile2:#eee}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Helvetica Neue',Helvetica,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background-color:#d9d9d9;color:#1b1b1b;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.caja{height:100%;max-width:470px;margin:0 auto;display:flex;flex-direction:column;padding:10px 14px max(14px,env(safe-area-inset-bottom));gap:10px}
+.sup{display:flex;align-items:center;gap:10px;flex:none}
+.sup h1{flex:1;text-align:center;font-size:17px;font-weight:300;letter-spacing:.3px;color:#2a2a2a}.sup h1 b{font-weight:700}
+.sup button{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
+.sup .menu{gap:0}.sup .menu svg{width:32px;height:32px}
+.sup .sal{background:linear-gradient(180deg,#fff,#e8e8ee);box-shadow:0 4px 0 #b9b9bf,0 7px 12px rgba(0,0,0,.18),inset 0 1px 0 #fff}.sup .sal svg{width:30px;height:30px}
+.sup .sal:active{transform:translateY(3px);box-shadow:0 1px 0 #b9b9bf}
+.lcd{position:relative;flex:0 1 178px;min-height:112px;border-radius:12px;border:3px solid #5b5b5d;background:linear-gradient(180deg,#74adc4,#7fb6cc 18%,#82b9ce);box-shadow:inset 0 3px 8px rgba(0,30,45,.45),0 1px 0 rgba(255,255,255,.85);display:flex;flex-direction:column;overflow:hidden;color:#06222c;cursor:pointer}
+.marcas{display:flex;align-items:center;gap:6px;padding:8px 9px 0;height:32px;flex:none;font-size:14px;color:rgba(6,34,44,.55)}
+.marcas i{font-style:normal;font-weight:600}.marcas span{flex:1}.marcas em{font-style:normal;border:1.5px solid rgba(6,34,44,.5);border-radius:3px;padding:1px 5px;font-size:15px}
+.val{flex:1;min-height:44px;display:flex;align-items:center;justify-content:flex-end;padding:0 12px;font-weight:200;font-size:58px;line-height:1;white-space:nowrap;-webkit-user-select:text;user-select:text}
+.ope{flex:none;margin:0 8px;border-top:1.5px solid rgba(6,34,44,.6);height:46px;display:flex;align-items:center;justify-content:flex-end;font-weight:200;font-size:30px;color:rgba(6,34,44,.62);white-space:nowrap;overflow:hidden;padding:0 4px}
+.ope span{direction:rtl;unicode-bidi:plaintext}
+.asa{flex:none;width:44px;height:5px;border-radius:4px;background:rgba(6,34,44,.4);margin:1px auto 6px}
+.teclas{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(2,.86fr) repeat(5,1fr);gap:9px 11px}
+.t{position:relative;border-radius:9px;font-size:44px;font-weight:400;min-height:0;display:grid;place-items:center;
+  background:linear-gradient(135deg,#c3c2b9,#a9a89f);border:1px solid #6d6c65;border-top-color:#8d8c84;box-shadow:inset 0 2px 0 rgba(255,255,255,.62),inset 2px 0 0 rgba(255,255,255,.28),inset 0 -2px 1px rgba(0,0,0,.18),0 2px 3px rgba(0,0,0,.38);text-shadow:0 1px 0 rgba(255,255,255,.45)}
+.t svg{height:44%;max-height:36px}
+.t:active,.t.puls{transform:translateY(2px);filter:brightness(.9);box-shadow:inset 0 2px 5px rgba(0,0,0,.4)}
+.t.o{font-size:42px;white-space:nowrap}.t.o{background:linear-gradient(135deg,#c5cad5,#a2a8b5);border-color:#5f6575;border-top-color:#8b92a2}
+.t.o.on{background:linear-gradient(135deg,#8f98ab,#7d879c)}
+.t.x{background:linear-gradient(135deg,#c5cad5,#a2a8b5);border-color:#5f6575;font-size:23px;font-weight:400}
+.t.m{background:linear-gradient(180deg,#9099ab,#6b7384);border-color:#2f3550;color:#fff;font-size:27px;font-weight:500;text-shadow:0 1px 2px rgba(0,0,0,.45);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),inset 0 -2px 1px rgba(0,0,0,.25),0 2px 3px rgba(0,0,0,.42)}
+.t.a{background:linear-gradient(135deg,#eba9a4,#dd8e89);border-color:#b8322c;border-top-color:#cf7772;font-size:36px}
+.t.i{background:linear-gradient(135deg,#f2ab63,#ea924a);border-color:#bd5512;border-top-color:#dd8a4a;font-size:44px}
+.hist{position:fixed;inset:0;background:rgba(20,20,24,.4);display:none;align-items:flex-end;justify-content:center;z-index:5}.hist.ver{display:flex}
+.hoja{width:100%;max-width:470px;max-height:82%;background:#f4f4f5;border-radius:20px 20px 0 0;padding:14px 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;box-shadow:0 -8px 30px rgba(0,0,0,.35)}
+.hoja h2{font-size:18px;font-weight:700}.hoja .lista{overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:7px}
+.hoja .b{width:100%;padding:13px 14px;border-radius:12px;background:#fff;border:1px solid #d3d3d6;font-size:16.5px;font-weight:600;text-align:left;flex:none}
+.hoja .b small{display:block;font-size:13px;font-weight:400;color:#6b6b70;margin-top:2px}.hoja .b.on{border:2px solid #ea924a}
+.hoja .h{text-align:right}.hoja .h b{display:block;font-size:22px;font-weight:400}.hoja .h small{font-size:15px;margin:0}
+.hoja .fila{display:flex;gap:8px}.hoja .fila .b{text-align:center;flex:1;width:auto}.hoja .fila [data-otro]{flex:none}.hoja input{flex:1;min-width:0;padding:12px;border-radius:12px;border:1px solid #bbb;font-size:18px;-webkit-user-select:text;user-select:text}
+.nota{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:rgba(30,30,34,.9);color:#fff;padding:11px 18px;border-radius:14px;font-size:16px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;text-align:center}.nota.ver{opacity:1}
+@media(max-height:620px){.caja{gap:7px;padding-top:6px}.sup button{width:40px;height:40px}.lcd{min-height:92px}.marcas{height:24px;padding-top:5px}.ope{height:32px;font-size:22px}.teclas{gap:6px 9px}.t,.t.o{font-size:27px}.t.x{font-size:17px}.t.m{font-size:20px}.t.a{font-size:25px}.t.i{font-size:32px}}
+@media(max-height:430px) and (orientation:landscape){.caja{max-width:none;flex-direction:row;flex-wrap:wrap;align-content:stretch;padding:6px max(20px,env(safe-area-inset-right)) 8px max(20px,env(safe-area-inset-left))}.sup{flex:0 0 100%;height:36px}.sup button{width:36px;height:36px}.lcd{flex:0 0 34%;height:calc(100% - 46px)}.teclas{flex:1;height:calc(100% - 46px);grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(4,1fr)}.t{order:var(--o)}}
+</style>
+</head>
+<body>
+<div class="caja">
+  <div class="sup">
+    <button class="menu" id="menu" aria-label="Opciones"><svg viewBox="0 0 32 32" stroke="#1b1b1b" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h24M4 16h24M4 24h24"/></svg></button>
+    <h1>CALCULADORA <b>PlusMax</b></h1>
+    <button class="sal" id="salir" aria-label="Salir a la portada" title="Salir a la portada"></button>
+  </div>
+  <div class="lcd" id="lcd" role="button" aria-label="Pantalla: toca para ver el historial">
+    <div class="marcas"><i id="mM" hidden>M</i><i id="mG" hidden>GT</i><span></span><em id="mI"></em></div>
+    <div class="val" id="val">0</div>
+    <div class="ope"><span id="ope"></span></div>
+    <div class="asa"></div>
+  </div>
+  <div class="teclas" id="teclas"></div>
+</div>
+<div class="hist" id="hist"><div class="hoja" id="hoja"></div></div>
+<div class="nota" id="nota"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } }, lsSet = (k, v) => { try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const padre = () => { try{ return parent && parent !== window && parent.App ? parent : null; }catch(e){ return null; } };
+
+/* ---------- Aluminio cepillado (se dibuja una vez) ---------- */
+(function(){
+  const c = document.createElement('canvas'); c.width = 420; c.height = 360; const x = c.getContext('2d'); if(!x) return;
+  x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, c.width, c.height);
+  let s = 7; const az = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for(let y = 0; y < c.height; y++) for(let k = 0; k < 9; k++){ const g = az() < .5 ? 0 : 255, w = 40 + az() * 240, px = az() * c.width; x.fillStyle = 'rgba(' + g + ',' + g + ',' + g + ',' + (az() * .085).toFixed(3) + ')'; x.fillRect(px, y, w, 1); x.fillRect(px - c.width, y, w, 1); }
+  document.body.style.backgroundImage = 'linear-gradient(180deg,rgba(255,255,255,.25),rgba(0,0,0,.05)),url(' + c.toDataURL('image/png') + ')';
+})();
+
+/* ---------- Teclas ---------- */
+const BORRA = '<svg viewBox="0 0 44 30" aria-hidden="true"><path d="M13 2h27a2 2 0 0 1 2 2v22a2 2 0 0 1-2 2H13L2 15z" fill="#111"/><path d="M20 9l12 12M32 9L20 21" stroke="#c9c8c0" stroke-width="3.6" stroke-linecap="round"/></svg>';
+const TECLAS = [['mc','m','mc'],['m+','m','m+'],['m-','m','m−'],['mr','m','mr'],['gt','x','GT'],['iva','x','% IVA'],['iva-','x','IVA −'],['iva+','x','IVA +'],
+  ['ac','a','AC'],['%','o','%'],['+/-','o','+/−'],['/','o','÷'],['7'],['8'],['9'],['*','o','×'],['4'],['5'],['6'],['-','o','−'],['1'],['2'],['3'],['+','o','+'],['0'],[',','',','],['borra','',BORRA],['=','i','=']];
+const NOM = { mc:'Borrar la memoria', 'm+':'Sumar a la memoria', 'm-':'Restar de la memoria', mr:'Recuperar la memoria', gt:'Suma de todos los resultados', iva:'Cambiar el porcentaje de IVA', 'iva-':'Quitar el IVA', 'iva+':'Añadir el IVA', ac:'Borrar todo', borra:'Borrar la última cifra', '+/-':'Cambiar de signo', '/':'Dividir', '*':'Multiplicar', '-':'Restar', '+':'Sumar', '=':'Igual' };
+$('#teclas').innerHTML = TECLAS.map(([k, c, t]) => '<button class="t ' + (c || '') + '" data-k="' + k + '" style="--o:' + ['mc','gt','7','8','9','/','ac','m+','iva','4','5','6','*','%','m-','iva-','1','2','3','-','+/-','mr','iva+','0',',','borra','+','='].indexOf(k) + '"' + (NOM[k] ? ' aria-label="' + NOM[k] + '"' : '') + '>' + (t || k) + '</button>').join('');
+
+/* ---------- Cuentas (de izquierda a derecha, como la calculadora de siempre) ---------- */
+const E = { act:'0', prev:null, op:'', expr:'', nuevo:true, mem:+(lsGet('ph3_calcplus_mem') || 0), gt:0, ngt:0, verGt:false, error:false };
+let IVA = +(lsGet('ph3_calcplus_iva') || 21), H = []; try{ H = JSON.parse(lsGet('ph3_calcplus_hist') || '[]') || []; }catch(e){}
+const red = n => Number(Number(n).toPrecision(12));
+const num = () => Number(E.act) || 0;
+const pinta = n => { if(!isFinite(n)) return 'Error'; const a = Math.abs(n); if(a && (a >= 1e12 || a < 1e-9)) return n.toExponential(6).replace('.', ','); return red(n).toLocaleString('es-ES', { maximumFractionDigits:10, useGrouping:'always' }); };
+// lo que se está escribiendo: se respeta la coma y los ceros del final
+const escrito = () => { if(E.error) return 'Error'; const s = E.act; if(/e/i.test(s) || !isFinite(Number(s))) return pinta(Number(s)); const neg = s.startsWith('-'), [a, b] = s.replace('-', '').split('.'); return (neg ? '-' : '') + a.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (b !== undefined ? ',' + b : ''); };
+const par = n => n < 0 ? '(' + pinta(n) + ')' : pinta(n);   // los negativos, entre paréntesis
+const SIM = { '+':'+', '-':'−', '*':'×', '/':'÷' };
+const hacer = (a, op, b) => op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : b === 0 ? NaN : a / b;
+function ver(){
+  const v = $('#val'); v.textContent = escrito(); v.style.fontSize = '';
+  const caja = v.clientWidth - 24, r = document.createRange(); r.selectNodeContents(v); const w = r.getBoundingClientRect().width; if(w > caja) v.style.fontSize = Math.max(18, Math.floor(parseFloat(getComputedStyle(v).fontSize) * caja / w)) + 'px';
+  $('#ope').textContent = E.expr || (H[0] && E.act === '0' && E.prev === null ? H[0].e : '');
+  $('#mM').hidden = !E.mem; $('#mG').hidden = !E.ngt; $('#mI').textContent = pinta(IVA) + '%';
+  document.querySelectorAll('.t.o').forEach(b => b.classList.toggle('on', !!E.op && b.dataset.k === E.op && E.nuevo));
+}
+function pon(n){ if(!isFinite(n)){ E.error = true; E.act = '0'; E.prev = null; E.op = ''; E.nuevo = true; return; } E.act = String(red(n)); E.nuevo = true; }
+function apunta(e, r){ H.unshift({ e, r:pinta(r), n:red(r), t:Date.now() }); H = H.slice(0, 60); lsSet('ph3_calcplus_hist', JSON.stringify(H)); }
+function tecla(k){
+  if(E.error && k !== 'ac'){ E.error = false; E.expr = ''; }
+  if(k !== 'gt') E.verGt = false;
+  if(/^\d$/.test(k)){ if(E.nuevo){ if(!E.op) E.expr = ''; E.act = k; E.nuevo = false; } else if(E.act.replace(/\D/g, '').length < 14) E.act = E.act === '0' ? k : E.act === '-0' ? '-' + k : E.act + k; }
+  else if(k === ','){ if(E.nuevo){ if(!E.op) E.expr = ''; E.act = '0.'; E.nuevo = false; } else if(!E.act.includes('.')) E.act += '.'; }
+  else if(k === 'borra'){ if(E.nuevo && !E.op){ E.act = '0'; E.expr = ''; } else if(!E.nuevo){ E.act = E.act.length > 1 && !/^-\d$/.test(E.act) ? E.act.slice(0, -1) : '0'; } }
+  else if(k === '+/-'){ E.act = E.act.startsWith('-') ? E.act.slice(1) : '-' + E.act; if(E.act === '-0' && E.nuevo) E.act = '0'; if(E.nuevo && E.op) E.nuevo = false; }
+  else if(k === '%'){ const p = num() / 100; pon(E.prev !== null && (E.op === '+' || E.op === '-') ? E.prev * p : p); E.nuevo = false; }
+  else if(SIM[k]){
+    if(E.op && E.nuevo && E.prev !== null) E.expr = E.expr.slice(0, -1) + SIM[k];           // se cambia de idea: solo cambia el signo
+    else { const b = num(); if(E.op && E.prev !== null){ E.expr += par(b) + SIM[k]; const r = hacer(E.prev, E.op, b); pon(r); if(E.error){ ver(); return; } E.prev = num(); } else { E.prev = b; E.expr = pinta(b) + SIM[k]; } }
+    E.op = k; E.nuevo = true; }
+  else if(k === '='){ if(E.op && E.prev !== null){ const b = num(), e = E.expr + par(b), r = hacer(E.prev, E.op, b); E.prev = null; E.op = ''; pon(r); E.expr = e; if(!E.error){ apunta(e, r); E.gt = red(E.gt + r); E.ngt++; } } }
+  else if(k === 'ac'){ Object.assign(E, { act:'0', prev:null, op:'', expr:'', nuevo:true, error:false }); }
+  else if(k === 'mc'){ E.mem = 0; nota('Memoria borrada'); }
+  else if(k === 'm+' || k === 'm-'){ E.mem = red(E.mem + (k === 'm+' ? num() : -num())); E.nuevo = !E.op || !E.nuevo ? true : E.nuevo; nota('Memoria: ' + pinta(E.mem)); }
+  else if(k === 'mr'){ const n = E.mem; if(!E.op) E.expr = ''; pon(n); E.nuevo = false; E.act = String(n); }
+  else if(k === 'gt'){ if(E.verGt){ E.gt = 0; E.ngt = 0; E.verGt = false; pon(0); E.expr = ''; nota('Suma GT a cero'); } else { const n = E.ngt; E.prev = null; E.op = ''; pon(E.gt); E.expr = 'GT · ' + n + (n === 1 ? ' resultado' : ' resultados'); E.verGt = true; } }
+  else if(k === 'iva'){ elegirIva(); return; }
+  else if(k === 'iva+' || k === 'iva-'){ let b = num(); if(E.op && E.prev !== null && !E.nuevo){ b = hacer(E.prev, E.op, b); } E.prev = null; E.op = ''; const r = k === 'iva+' ? b * (1 + IVA / 100) : b / (1 + IVA / 100), r2 = Math.round((r + Number.EPSILON) * 100) / 100, e = pinta(b) + (k === 'iva+' ? ' + ' : ' sin ') + pinta(IVA) + '% IVA'; pon(r2); E.expr = e; if(!E.error) apunta(e, r2); }
+  if(k === 'mc' || k === 'm+' || k === 'm-') lsSet('ph3_calcplus_mem', E.mem ? String(E.mem) : null);
+  ver();
+}
+let _tn; function nota(t){ const n = $('#nota'); n.textContent = t; n.classList.add('ver'); clearTimeout(_tn); _tn = setTimeout(() => n.classList.remove('ver'), 1200); }
+
+/* ---------- Ventanas: historial, IVA y opciones ---------- */
+function hoja(h){ $('#hoja').innerHTML = h; $('#hist').classList.add('ver'); }
+function cierra(){ $('#hist').classList.remove('ver'); }
+function historial(){
+  hoja('<h2>🕘 Historial</h2><div class="lista">' + (H.length ? H.map((x, i) => '<button class="b h" data-h="' + i + '"><small>' + esc(x.e) + '</small><b>= ' + esc(x.r) + '</b></button>').join('') : '<p style="padding:14px 4px;color:#666">Todavía no hay ninguna cuenta.</p>') + '</div><div class="fila"><button class="b" data-copia>📋 Copiar ' + esc(escrito()) + '</button>' + (H.length ? '<button class="b" data-vacia>🧹 Vaciar</button>' : '') + '</div><button class="b" data-x style="text-align:center">Cerrar</button>'); }
+function elegirIva(){
+  hoja('<h2>% de IVA para las teclas IVA − e IVA +</h2>' + [[21, 'General'], [10, 'Reducido'], [4, 'Superreducido']].map(([n, t]) => '<button class="b' + (IVA === n ? ' on' : '') + '" data-iva="' + n + '">' + n + ' %<small>' + t + '</small></button>').join('') + '<div class="fila"><input id="otro" inputmode="decimal" placeholder="Otro %" autocomplete="off"><button class="b" data-otro style="width:auto">Poner</button></div><button class="b" data-x style="text-align:center">Cancelar</button>'); }
+function opciones(){
+  hoja('<h2>Calculadora PlusMax</h2><button class="b" data-ver-h>🕘 Historial<small>También tocando la pantalla azul</small></button><button class="b" data-ver-iva>％ Cambiar el IVA<small>Ahora: ' + pinta(IVA) + ' %</small></button>' + (padre() ? '<button class="b" data-normal>🧮 Volver a la calculadora de siempre<small>Para poner otra vez esta: Configuración › Calculadora</small></button>' : '') + '<button class="b" data-x style="text-align:center">Cerrar</button>'); }
+function ponIva(n){ if(!isFinite(n) || n < 0 || n > 100){ nota('Escribe un número del 0 al 100'); return; } IVA = n; lsSet('ph3_calcplus_iva', String(n)); cierra(); ver(); nota('IVA: ' + pinta(n) + ' %'); }
+function copiar(t){ const bien = () => nota('📋 Copiado: ' + t); const x = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(a); a.select(); try{ document.execCommand('copy'); bien(); }catch(e){} a.remove(); }; try{ navigator.clipboard.writeText(t).then(bien, x); }catch(e){ x(); } }
+$('#hist').addEventListener('click', e => { if(e.target.id === 'hist'){ cierra(); return; } const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
+  if(d.h != null){ const x = H[+d.h]; cierra(); if(!E.op) E.expr = x.e; E.act = String(x.n); E.nuevo = !E.op; ver(); }
+  else if('copia' in d){ copiar(escrito().replace(/\./g, '')); cierra(); }
+  else if('vacia' in d){ H = []; lsSet('ph3_calcplus_hist', null); cierra(); ver(); }
+  else if(d.iva) ponIva(+d.iva); else if('otro' in d) ponIva(parseFloat(($('#otro').value || '').replace(',', '.')));
+  else if('verH' in d) historial(); else if('verIva' in d) elegirIva();
+  else if('normal' in d){ cierra(); const p = padre(); if(p && p.ponerCalc) p.ponerCalc('normal', true); }
+  else cierra(); });
+$('#lcd').onclick = () => { const s = String(getSelection()); if(!s) historial(); };
+$('#menu').onclick = opciones;
+$('#salir').onclick = () => { const p = padre(); if(p && p.irA) p.irA('portada'); else location.href = 'index.html'; };
+$('#teclas').addEventListener('click', e => { const b = e.target.closest('.t'); if(b){ b.blur(); tecla(b.dataset.k); } });
+addEventListener('keydown', e => { if(e.ctrlKey || e.metaKey || e.altKey) return; if($('#hist').classList.contains('ver')){ if(e.key === 'Escape') cierra(); if(e.key === 'Enter' && document.activeElement && document.activeElement.id === 'otro') $('[data-otro]').click(); return; }
+  const k = { Enter:'=', '=':'=', Escape:'ac', Delete:'ac', Backspace:'borra', '.':',', ',':',', x:'*', X:'*', ':':'/' }[e.key] || e.key; const b = [...document.querySelectorAll('.t')].find(t => t.dataset.k === k); if(!b) return; e.preventDefault(); b.classList.add('puls'); setTimeout(() => b.classList.remove('puls'), 110); tecla(k); });
+addEventListener('resize', ver);
+try{ $('#salir').innerHTML = (padre() && padre().iconoPortada()) || '⌂'; }catch(e){ $('#salir').textContent = '⌂'; }
+ver();
+</script>
+</body>
+</html>

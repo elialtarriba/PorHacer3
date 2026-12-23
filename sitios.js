@@ -4,7 +4,25 @@
    Se guarda en «lo mío» (Mio, colección sitios): cada casa y cada sitio es un documento. */
 
 const Sitios = {
-  casa: null, camino: [], q: '', ED: null, pestIco: null, lista: false, ql: '', lcasa: '',
+  casa: null, camino: [], q: '', ED: null, pestIco: null, lista: false, ql: '', lcasa: '', lmodo: '', lcolor: '',
+
+  /* ---------- V20.24 · Seleccionar (amarillo) y colores de las cosas ----------
+     cosa.sel = true → toda la fila en amarillo pastel · cosa.marca = clave de COLS → la parte izquierda de ese color */
+  COLS: [['azulo','Azul oscuro','#7d9ad6'],['celeste','Azul celeste','#a8dcf7'],['hoja','Verde hoja','#8ccf98'],['lima','Verde lima','#d2ee86'],['rosa','Rosa pastel','#fbcadd'],
+    ['naranja','Naranja','#ffc184'],['marronc','Marrón claro','#dcc09c'],['marrono','Marrón oscuro','#a68163'],['gris','Gris','#c0c4cc'],['rosao','Rosa oscuro','#e788ae']],
+  col(k){ return this.COLS.find(x => x[0] === k) || null; },
+  clMarca(c){ return (c.sel ? ' sel' : '') + (this.col(c.marca) ? ' marca' : ''); },
+  stMarca(c){ const m = this.col(c.marca); return m ? ` style="--mk:${m[2]}"` : ''; },
+  tirasV(c){ return `<div class="desl-aba"><span>${c.sel ? '✕ Quitar de seleccionados' : '✓ Seleccionar'}</span></div><div class="desl-arr"><span>${this.COLS.map(x => `<i style="background:${x[2]}"></i>`).join('')}</span></div>`; },
+  async cambiarCosa(rid, cid, fn){ const r = this.s(rid); if(!r || !r.cosas || !r.cosas[cid]) return null; const n = this.copia(rid); fn(n.cosas[cid]); n.cosas[cid].cambiada = Date.now(); await this.guardar(n); return n.cosas[cid]; },
+  async alternarSel(rid, cid){ const c = await this.cambiarCosa(rid, cid, x => { if(x.sel) delete x.sel; else x.sel = true; }); if(c) toast((c.sel ? '💛 Seleccionada: ' : 'Ya no está seleccionada: ') + (c.texto || 'Foto'), null, null, 1500); },
+  elegirColor(rid, cid){
+    const r = this.s(rid), c = r && r.cosas && r.cosas[cid]; if(!c) return;
+    const hj = hojaMio('🎨 ' + esc(c.texto || 'Foto'), `<div class="st-cols">${this.COLS.map(([k, n, h]) => `<button data-col="${k}" class="${c.marca === k ? 'on' : ''}"><i style="background:${h}"></i><span>${n}</span></button>`).join('')}</div>
+      <button class="sh-op" data-col="">⚪ Sin color</button><button class="sh-btn" data-x>Cancelar</button>`, 'st-colh');
+    hj.onclick = async e => { const b = e.target.closest('button'); if(!b) return; cerrarHojaMio(); if('x' in b.dataset) return;
+      const k = b.dataset.col; await this.cambiarCosa(rid, cid, x => { if(k) x.marca = k; else delete x.marca; }); toast(k ? '🎨 ' + this.col(k)[1] : '⚪ Sin color', null, null, 1400); };
+  },
 
   /* ---------- Datos ---------- */
   todos(){ return Mio.todos('sitios'); },
@@ -49,29 +67,34 @@ const Sitios = {
         <button class="st-casa-nueva" data-nuevacasa>＋ Nueva casa</button>
         ${cs.length ? '' : '<p class="st-ayuda">Empieza creando tu casa (o la del pueblo, el trastero, la oficina…). Dentro pondrás sus sitios: cocina, habitación… y dentro, las cosas que guardas.</p>'}
       </div>`;
-    $('#stBarra').innerHTML = cs.length ? '<button class="st-add todas" data-todas>📋 Todas las cosas</button>' : '';
+    const nSel = this.todasCosas('', 'sel').length;
+    $('#stBarra').innerHTML = cs.length ? `<button class="st-add todas ancha" data-todas>📋 Todas las cosas</button><button class="st-add todas selb" data-versel>💛 Seleccionados${nSel ? ` <em>${nSel}</em>` : ''}</button><button class="st-add todas" data-vercol>🎨 Por colores</button>` : '';
     this.enlazarBuscar();
   },
 
   /* ---------- V28 · Lista de todas las cosas (de todas las casas) ---------- */
-  todasCosas(casa){
+  // modo: '' todas · 'sel' las amarillas · 'color' las de un color (this.lcolor)
+  todasCosas(casa, modo){
+    const vale = c => modo === 'sel' ? !!c.sel : modo === 'color' ? !!c.marca && c.marca === this.lcolor : true;
     const out = [];
     this.todos().forEach(r => { if(r.tipo !== 'sitio' || !this.s(r.casa) || (casa && r.casa !== casa)) return;
-      Object.entries(r.cosas || {}).forEach(([cid, c]) => out.push({ rid:r.id, cid, c })); });
+      Object.entries(r.cosas || {}).forEach(([cid, c]) => { if(vale(c)) out.push({ rid:r.id, cid, c }); }); });
     return out.sort((a, b) => (a.c.texto || 'Foto').localeCompare(b.c.texto || 'Foto', 'es', { sensitivity:'base' }));
   },
-  subLista(){ const n = this.todasCosas(this.lcasa).length;
+  subLista(){ if(this.lmodo === 'color' && !this.lcolor) return '¿Qué color buscas?'; const n = this.todasCosas(this.lcasa, this.lmodo).length;
     return this.pl(n, 'cosa', 'cosas') + (this.lcasa ? ' en ' + this.s(this.lcasa).nombre : ' en ' + this.pl(this.casas().length, 'casa', 'casas')); },
   rutaTexto(rid){ const r = this.s(rid); return [((this.s(r.casa) || {}).nombre || ''), ...this.ruta(rid).map(i => this.s(i).nombre)].join(' '); },
-  abrirLista(){ this.lista = true; this.ql = ''; this.pintar(); $('#stCuerpo').scrollTop = 0; },
+  rutaBonita(rid){ return this.ruta(rid).map(i => this.s(i).nombre).join(' › '); },
+  abrirLista(modo){ this.lista = true; this.lmodo = modo || ''; this.lcolor = ''; this.lcasa = modo ? '' : this.lcasa; this.ql = ''; this.pintar(); $('#stCuerpo').scrollTop = 0; },
   pintarLista(){
     const v = $('#vSitios'); v.style.removeProperty('--st-bg'); v.classList.remove('en-casa');
-    $('#stTit').textContent = 'Todas las cosas'; $('#stSub').textContent = this.subLista();
+    $('#stTit').textContent = this.lmodo === 'sel' ? 'Seleccionados' : this.lmodo === 'color' ? 'Por colores' : 'Todas las cosas'; $('#stSub').textContent = this.subLista();
     $('#stAtras').hidden = false;
     if(this.lcasa && !this.s(this.lcasa)) this.lcasa = '';
     const cs = this.casas();
     $('#stCuerpo').innerHTML = `<div class="st-lbusca"><div class="st-buscar"><span class="st-lupa">${icono('buscar')}</span><input id="stLQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Buscar… Ej.: llaves" value="${esc(this.ql)}"><button id="stLQx" aria-label="Borrar búsqueda" ${this.ql ? '' : 'hidden'}>✕</button></div>
-      <label class="st-lcasa ${this.lcasa ? 'on' : ''}"><span>🏠</span><select id="stLCasa" aria-label="Elegir casa"><option value="">Todas</option>${cs.map(h => `<option value="${h.id}" ${h.id === this.lcasa ? 'selected' : ''}>${esc(h.nombre)}</option>`).join('')}</select><em>▾</em></label></div><div id="stLista"></div>`;
+      <label class="st-lcasa ${this.lcasa ? 'on' : ''}"><span>🏠</span><select id="stLCasa" aria-label="Elegir casa"><option value="">Todas</option>${cs.map(h => `<option value="${h.id}" ${h.id === this.lcasa ? 'selected' : ''}>${esc(h.nombre)}</option>`).join('')}</select><em>▾</em></label></div><div id="stCols"></div><div id="stLista"></div>`;
+    $('#stCols').onclick = e => { const b = e.target.closest('[data-vc]'); if(!b) return; this.lcolor = this.lcolor === b.dataset.vc ? '' : b.dataset.vc; this.filtrarLista(); };
     $('#stLCasa').onchange = e => { this.lcasa = e.target.value; e.target.closest('.st-lcasa').classList.toggle('on', !!this.lcasa); this.filtrarLista(); };
     $('#stBarra').innerHTML = '';
     const i = $('#stLQ');
@@ -84,16 +107,24 @@ const Sitios = {
     const caja = $('#stLista'); if(!caja) return;
     const x = $('#stLQx'); if(x) x.hidden = !this.ql;
     if(this.lcasa && !this.s(this.lcasa)) this.lcasa = '';
-    const palabras = searchWordsH(this.ql), todas = this.todasCosas(this.lcasa);
+    const palabras = searchWordsH(this.ql), todas = this.todasCosas(this.lcasa, this.lmodo), modo = this.lmodo;
+    if(modo === 'color') this.pintarFiltroCol();
     $('#stSub').textContent = this.subLista();
     const ls = palabras.length ? todas.filter(o => { const t = norm((o.c.texto || 'foto') + ' ' + this.rutaTexto(o.rid)); return palabras.every(w => t.includes(w)); }) : todas;
     const enCasa = this.lcasa ? ' en ' + esc(this.s(this.lcasa).nombre) : '';
+    if(modo === 'color' && !this.lcolor){ caja.innerHTML = '<div class="st-vacio">Toca un color y aquí saldrán todas las cosas que tengas de ese color.</div>'; return; }
+    if(!todas.length && modo){ caja.innerHTML = `<div class="st-vacio">${modo === 'sel' ? `No hay nada seleccionado${enCasa}.<br>Entra en un sitio y <b>desliza una cosa hacia abajo</b>: se pone amarilla y sale aquí.` : `No hay nada de color ${esc(this.col(this.lcolor)[1].toLowerCase())}${enCasa}.<br>Entra en un sitio, <b>desliza una cosa hacia arriba</b> y elige su color.`}</div>`; return; }
     if(!todas.length){ caja.innerHTML = `<div class="st-vacio">Aún no hay ninguna cosa${enCasa}.<br>Entra en una casa y en un sitio, y pulsa <b>＋ Cosa</b>.</div>`; return; }
     if(!ls.length){ caja.innerHTML = `<div class="st-vacio">No encuentro «${esc(this.ql)}»${enCasa}.<br>Prueba con una sola palabra${this.lcasa ? ' o elige «Todas» en las casas' : ''}.</div>`; return; }
     caja.innerHTML = (palabras.length ? `<div class="st-sec">${this.pl(ls.length, 'resultado', 'resultados')}</div>` : '') + ls.map(({ rid, cid, c }) => {
       const f = (c.fotos || []).map(z => Mio.foto(z)).filter(Boolean), h = this.s(this.s(rid).casa);
-      return `<div class="desl-fila st-dfila st-lfila" data-id="${cid}" data-rid="${rid}"><div class="desl-del"><span>🗑 Eliminar</span></div><div class="desl-der"><span class="d1">📍 Dónde está</span><span class="d2">↔️ Cambiar de sitio</span></div><div class="desl-cara st-fila cosa" id="cosa-${cid}" data-cosa="${cid}" data-rid="${rid}"><div class="st-thumb">${f.length ? `<img src="${f[0]}" alt="" data-grande>` : '<span class="st-pto"></span>'}</div><div class="st-tx"><b>${c.texto ? esc(c.texto) : 'Foto'}</b><small>${this.icoHtml(h, '🏠')} ${esc(h.nombre)}</small></div><button class="st-mas" data-cosa="${cid}" data-rid="${rid}" aria-label="Opciones">⋯</button></div></div>`; }).join('')
-      + '<p class="desl-pista">👈 Desliza a la izquierda para eliminar · a la derecha 👉 para ver dónde está · más a la derecha 👉👉 para cambiarla de sitio</p>';
+      return `<div class="desl-fila st-dfila st-lfila" data-id="${cid}" data-rid="${rid}"><div class="desl-del"><span>🗑 Eliminar</span></div><div class="desl-der"><span class="d1">📍 Dónde está</span><span class="d2">↔️ Cambiar de sitio</span></div>${this.tirasV(c)}<div class="desl-cara st-fila cosa${this.clMarca(c)}"${this.stMarca(c)} id="cosa-${cid}" data-cosa="${cid}" data-rid="${rid}"><div class="st-thumb">${f.length ? `<img src="${f[0]}" alt="" data-grande>` : '<span class="st-pto"></span>'}</div><div class="st-tx"><b>${c.texto ? esc(c.texto) : 'Foto'}</b><small>${this.icoHtml(h, '🏠')} ${esc(h.nombre)}${modo ? ' › ' + esc(this.rutaBonita(rid)) : ''}</small></div><button class="st-mas" data-cosa="${cid}" data-rid="${rid}" aria-label="Opciones">⋯</button></div></div>`; }).join('')
+      + '<p class="desl-pista">👈 Desliza a la izquierda para eliminar · a la derecha 👉 para ver dónde está · más a la derecha 👉👉 para cambiarla de sitio<br>' + this.pistaV() + '</p>';
+  },
+  pistaV(){ return '👇 Abajo: seleccionar · 👆 arriba: color<br><small>Si la lista es larga, desliza desde el cuadradito de la izquierda</small>'; },
+  pintarFiltroCol(){
+    const x = $('#stCols'); if(!x) return; const n = {}; this.todasCosas(this.lcasa).forEach(o => { if(o.c.marca) n[o.c.marca] = (n[o.c.marca] || 0) + 1; });
+    x.innerHTML = `<div class="st-fcol">${this.COLS.map(([k, t, h]) => `<button data-vc="${k}" class="${this.lcolor === k ? 'on' : ''}${n[k] ? '' : ' cero'}" style="background:${h}"><b>${t}</b><em>${n[k] || 0}</em></button>`).join('')}</div>`;
   },
   // deslizar un poco a la derecha: dónde está (con botones para ir allí o cambiarla de sitio)
   dondeEsta(rid, cid){
@@ -134,8 +165,8 @@ const Sitios = {
       html += hijos.map(x => `<div class="st-fila sitio" data-abrir="${x.id}"><div class="st-ico">${this.icoHtml(x)}</div><div class="st-tx"><b>${esc(x.nombre)}</b><small>${this.meta(x.id)}</small></div><button class="st-mas" data-menusitio="${x.id}" aria-label="Opciones">⋯</button><span class="st-chev">›</span></div>`).join(''); }
     if(cosas.length){ html += '<div class="st-sec">Cosas</div>';
       html += cosas.map(([cid, c]) => { const f = (c.fotos || []).map(x => Mio.foto(x)).filter(Boolean);
-        return `<div class="desl-fila st-dfila" data-id="${cid}"><div class="desl-del"><span>🗑 Eliminar</span></div><div class="desl-der"><span>↔️ Mover</span></div><div class="desl-cara st-fila cosa" id="cosa-${cid}" data-cosa="${cid}"><div class="st-thumb">${f.length ? `<img src="${f[0]}" alt="" data-grande>` : '<span class="st-pto"></span>'}</div><div class="st-tx"><b>${c.texto ? esc(c.texto) : 'Foto'}</b>${f.length > 1 ? `<small>${f.length} fotos</small>` : ''}</div><button class="st-mas" data-cosa="${cid}" aria-label="Opciones">⋯</button></div></div>`; }).join('')
-        + '<p class="desl-pista">👈 Desliza una cosa a la izquierda para eliminarla · a la derecha 👉 para moverla</p>'; }
+        return `<div class="desl-fila st-dfila" data-id="${cid}"><div class="desl-del"><span>🗑 Eliminar</span></div><div class="desl-der"><span>↔️ Mover</span></div>${this.tirasV(c)}<div class="desl-cara st-fila cosa${this.clMarca(c)}"${this.stMarca(c)} id="cosa-${cid}" data-cosa="${cid}"><div class="st-thumb">${f.length ? `<img src="${f[0]}" alt="" data-grande>` : '<span class="st-pto"></span>'}</div><div class="st-tx"><b>${c.texto ? esc(c.texto) : 'Foto'}</b>${f.length > 1 ? `<small>${f.length} fotos</small>` : ''}</div><button class="st-mas" data-cosa="${cid}" aria-label="Opciones">⋯</button></div></div>`; }).join('')
+        + '<p class="desl-pista">👈 Desliza a la izquierda: eliminar · a la derecha 👉: mover<br>' + this.pistaV() + '</p>'; }
     html += '</div>';
     $('#stCuerpo').innerHTML = html;
     $('#stBarra').innerHTML = `<button class="st-add sitio" data-nuevositio>＋ Sitio</button>${cur ? '<button class="st-add cosa" data-nuevacosa>＋ Cosa</button>' : '<button class="st-add otra" data-otracasa>🏠 Otra casa</button>'}`;
@@ -246,6 +277,8 @@ const Sitios = {
     const hj = hojaMio(esc(c.texto || 'Foto'), `
       <div class="st-donde">Está en:</div><div class="st-camino">${this.chipsRuta(rid)}</div>
       ${fs.length ? `<div class="st-adj">${fs.map(x => `<div class="st-ph"><img src="${x.s}" alt="" data-grande><button data-quitarfoto="${x.f}" aria-label="Quitar foto">✕</button></div>`).join('')}</div>` : ''}
+      <button class="sh-op" data-a="sel">💛 ${c.sel ? 'Quitar de seleccionados' : 'Seleccionar (amarillo)'}</button>
+      <button class="sh-op" data-a="color">🎨 ${this.col(c.marca) ? 'Cambiar o quitar el color' : 'Ponerle un color'}</button>
       <button class="sh-op" data-a="nombre">${icIn('lapiz')}Cambiar nombre</button>
       <button class="sh-op" data-a="foto">${icIn('camara')}Añadir foto</button>
       <button class="sh-op" data-a="mover">↔️ Mover a otro sitio</button>
@@ -258,6 +291,8 @@ const Sitios = {
       const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a;
       if(a === 'mover') return this.moverSheet('cosa', rid, cid);
       if(a === 'nombre') return this.renombrarCosa(rid, cid);
+      if(a === 'color') return this.elegirColor(rid, cid);
+      if(a === 'sel'){ cerrarHojaMio(); return this.alternarSel(rid, cid); }
       cerrarHojaMio();
       if(a === 'foto') this.fotoCosa(rid, cid);
       else if(a === 'borrar'){ if(await confirmarMio('Borrar', `¿Borrar «${esc(c.texto || 'esta foto')}»?`)){ const n = this.copia(rid); delete n.cosas[cid]; await this.guardar(n);
@@ -516,7 +551,7 @@ const Sitios = {
       else if(d.casa) this.abrirCasa(d.casa);
       else if(d.menusitio) this.menuSitio(d.menusitio);
       else if(d.abrir) this.abrirSitio(d.abrir);
-      else if(d.cosa) this.menuCosa(d.cosa, this.lista ? d.rid : null);
+      else if(d.cosa){ if(this.lista && this.lmodo && !b.classList.contains('st-mas')) this.dondeEsta(d.rid, d.cosa); else this.menuCosa(d.cosa, this.lista ? d.rid : null); }
       else if(d.nivel != null){ this.camino = this.camino.slice(0, +d.nivel); this.pintar(); }
       else if(d.ir) this.irHallado(d.ir, d.ircosa);
       else if(d.quitaradj){ (async () => { if(!await confirmarMio('Quitar foto', '¿Quitar esta foto del sitio?', 'Quitar')) return; const id = this.camino[this.camino.length - 1], n = this.copia(id); n.fotos = (n.fotos || []).filter(f => f !== d.quitaradj); await this.guardar(n); await Mio.quitarFotos([d.quitaradj]); })(); }
@@ -525,7 +560,8 @@ const Sitios = {
     deslizarBorrar($('#stCuerpo'), (cid, fila) => { const rid = ridDe(fila); if(rid) this.borrarCosaYa(rid, cid, this.lista ? 4 : null); },
       { alDerecha: (cid, fila) => { const rid = ridDe(fila); if(!rid) return; if(this.lista) this.dondeEsta(rid, cid); else this.moverCosa(rid, cid); },
         alDerechaLejos: (cid, fila) => { const rid = ridDe(fila); if(rid) this.moverCosa(rid, cid); } });
-    $('#stBarra').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; if('nuevositio' in b.dataset) this.editor('sitio', null); else if('nuevacosa' in b.dataset) this.nuevaCosa(); else if('todas' in b.dataset) this.abrirLista(); else if('otracasa' in b.dataset){ this.casa = null; this.camino = []; this.pintar(); this.editor('casa', null); } });
+    deslizarVertical($('#stCuerpo'), { alAbajo: (cid, fila) => { const rid = ridDe(fila); if(rid) this.alternarSel(rid, cid); }, alArriba: (cid, fila) => { const rid = ridDe(fila); if(rid) this.elegirColor(rid, cid); } });
+    $('#stBarra').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; if('nuevositio' in b.dataset) this.editor('sitio', null); else if('nuevacosa' in b.dataset) this.nuevaCosa(); else if('todas' in b.dataset) this.abrirLista(); else if('versel' in b.dataset) this.abrirLista('sel'); else if('vercol' in b.dataset) this.abrirLista('color'); else if('otracasa' in b.dataset){ this.casa = null; this.camino = []; this.pintar(); this.editor('casa', null); } });
     Mio.al('sitios', () => { const fo = document.activeElement && document.activeElement.id;
       if(this.activa() && this.lista && $('#stLista')){ this.filtrarLista(); return; }
       if(this.activa() && fo !== 'stQ') this.pintar(); else if(this.activa() && this.q) this.buscar(this.q); });
