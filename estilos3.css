@@ -2159,3 +2159,9 @@ body.con-vpdf .toast{z-index:995}
 @media(max-width:399px){#bloc .bloc-estado{display:none}#bloc .hoja-cab b{flex:1 1 0}}
 @media(max-width:350px){#bloc .hoja-cab{gap:5px;padding-left:8px;padding-right:8px}#bloc .hoja-cab b{font-size:15px}}
 .calc-son{display:grid;grid-template-columns:1fr 1fr;gap:9px}.calc-son button{padding:12px 6px;border-radius:14px;background:var(--card);border:2px solid var(--line);font-weight:800;color:var(--ink)}.calc-son .on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+/* V20.28 · Manual: botón «Ir a…» en cada tema */
+.man-va{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:0 0 14px;padding:8px 16px;border-radius:14px;background:#e5201c;color:#fff;font-size:16px;font-weight:800;line-height:1.2;text-align:left;box-shadow:0 3px 0 #a3140f}
+.man-va:active{transform:translateY(3px);box-shadow:none}
+.man-seguir{display:flex;width:calc(100% - 28px);max-width:560px;margin:14px auto 0;justify-content:center}
+#ajPagina .man-aqui{outline:3px solid #ffb300;outline-offset:3px;border-radius:16px}
+.calc-tonos{margin-top:9px}.calc-tonos small{display:block;font-size:12px;font-weight:600;color:var(--ink2);margin-top:2px;line-height:1.2}

@@ -48,22 +48,24 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .hoja .h{text-align:right}.hoja .h b{display:block;font-size:22px;font-weight:400}.hoja .h small{font-size:15px;margin:0}
 .hoja .fila{display:flex;gap:8px}.hoja .fila .b{text-align:center;flex:1;width:auto}.hoja .fila [data-otro]{flex:none}.hoja input{flex:1;min-width:0;padding:12px;border-radius:12px;border:1px solid #bbb;font-size:18px;-webkit-user-select:text;user-select:text}
 .hist.ajus .hoja{max-height:92%}.hoja .cab{display:flex;align-items:center;gap:10px;flex:none}.hoja .cab h2{flex:1}.hoja .cab button{padding:9px 16px;border-radius:12px;background:#3a3a3c;color:#fff;font-weight:700;font-size:16px}
-/* Historial: la pantalla crece hacia abajo y tapa las teclas. Siempre en amarillo pastel, con cualquier tema. */
-.largo{position:absolute;z-index:4;border-radius:12px;border:3px solid #5b5b5d;background:linear-gradient(180deg,#fbeea6,#fdf3b8 60px);color:#33290a;display:none;flex-direction:column;overflow:hidden;box-shadow:inset 0 3px 8px rgba(90,70,0,.3)}
+/* Historial: la pantalla crece hacia abajo y tapa las teclas. Su color no depende del tema: amarillo pastel de serie, o el que se elija en 🎨 (variables --h…, las pone ponHist()). */
+.largo{position:absolute;z-index:4;border-radius:12px;border:3px solid #5b5b5d;background:linear-gradient(180deg,var(--h1),var(--h2) 60px);color:var(--ht);display:none;flex-direction:column;overflow:hidden;box-shadow:inset 0 3px 8px color-mix(in srgb,var(--h2) 40%,rgba(0,0,0,.45))}
 .largo.ver{display:flex;animation:crece .26s cubic-bezier(.2,.8,.3,1)}@keyframes crece{from{clip-path:inset(0 0 72% 0 round 12px)}to{clip-path:inset(0 0 0 0 round 12px)}}
-.largo .l-arr{flex:none;padding:8px 9px 0;border-bottom:1.5px solid rgba(70,56,10,.6);margin:0 6px}
-.l-arr div{display:flex;align-items:center;justify-content:space-between}.l-arr em{font-style:normal;border:1.5px solid rgba(70,56,10,.5);border-radius:3px;padding:1px 5px;font-size:15px;color:rgba(70,56,10,.65)}
-.l-arr button{font-size:14px;font-weight:600;color:rgba(70,56,10,.8);padding:5px 9px;margin:-3px 0;border:1.5px solid rgba(70,56,10,.35);border-radius:8px}
+.largo .l-arr{flex:none;padding:8px 9px 0;border-bottom:1.5px solid color-mix(in srgb,var(--ht) calc(60% + var(--hm)),transparent);margin:0 6px}
+.l-arr div{display:flex;align-items:center;justify-content:space-between}.l-arr em{font-style:normal;border:1.5px solid color-mix(in srgb,var(--ht) calc(50% + var(--hm)),transparent);border-radius:3px;padding:1px 5px;font-size:15px;color:color-mix(in srgb,var(--ht) calc(65% + var(--hm)),transparent)}
+.l-arr div{gap:6px}.l-arr em{margin-left:auto}.l-arr button{white-space:nowrap;font-size:14px;font-weight:600;color:color-mix(in srgb,var(--ht) calc(80% + var(--hm)),transparent);padding:5px 9px;margin:-3px 0;border:1.5px solid color-mix(in srgb,var(--ht) calc(35% + var(--hm)),transparent);border-radius:8px}
+.l-arr button:disabled{opacity:.4}
+@media(max-width:345px){.l-arr button{padding:5px 6px;font-size:13px}.l-arr div{gap:4px}.l-arr em{font-size:13px;padding:1px 3px}}
 .l-arr p{font-weight:200;font-size:52px;line-height:1.3;text-align:right;white-space:nowrap;overflow:hidden}
 .l-lista{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 8px 14px;touch-action:pan-y}
-.l-lista .vacio{padding:30px 10px;text-align:center;color:rgba(70,56,10,.7);font-size:17px}
-.l-gr{border:1.5px solid rgba(120,98,20,.34);border-radius:12px;background:#fff8d2;margin-bottom:12px;overflow:hidden}
-.l-u{position:relative;padding:8px 10px 10px;text-align:right;cursor:pointer}.l-u+.l-u{border-top:1.5px solid rgba(120,98,20,.3)}.l-u:active{background:#fdeeae}
-.l-u time{position:absolute;left:10px;top:9px;font-size:15px;color:rgba(70,56,10,.62)}
-.l-u .com{position:absolute;right:2px;top:0;width:44px;height:38px;display:grid;place-items:center}.l-u .com svg{width:24px;height:24px;fill:rgba(70,56,10,.42)}.l-u .com.si svg{fill:#c07a00}
-.l-u .e{display:block;margin-top:28px;font-weight:200;font-size:36px;line-height:1.2;color:rgba(70,56,10,.72);overflow-wrap:anywhere}.l-u .e span{display:inline;border-bottom:1.5px solid rgba(70,56,10,.7);padding-bottom:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.l-u .r{display:block;font-weight:300;font-size:37px;line-height:1.35;margin-top:4px;color:#211a04;overflow-wrap:anywhere}.l-u .r i{font-style:normal;font-weight:200;color:rgba(70,56,10,.7)}
-.l-u .txt{display:block;text-align:left;font-size:16px;font-weight:500;color:#5c4400;background:#fbe9a0;border-radius:8px;padding:6px 9px;margin-top:5px;overflow-wrap:anywhere}
+.l-lista .vacio{padding:30px 10px;text-align:center;color:color-mix(in srgb,var(--ht) calc(70% + var(--hm)),transparent);font-size:17px}
+.l-gr{border:1.5px solid color-mix(in srgb,var(--ht) 28%,transparent);border-radius:12px;background:var(--hf);margin-bottom:12px;overflow:hidden}
+.l-u{position:relative;padding:8px 10px 10px;text-align:right;cursor:pointer}.l-u+.l-u{border-top:1.5px solid color-mix(in srgb,var(--ht) 28%,transparent)}.l-u:active{background:var(--hn)}
+.l-u time{position:absolute;left:10px;top:9px;font-size:15px;color:color-mix(in srgb,var(--ht) calc(62% + var(--hm)),transparent)}
+.l-u .com{position:absolute;right:2px;top:0;width:44px;height:38px;display:grid;place-items:center}.l-u .cop{position:absolute;right:42px;top:0;width:44px;height:38px;display:grid;place-items:center}.l-u .cop svg{width:23px;height:23px;fill:none;stroke:color-mix(in srgb,var(--ht) calc(50% + var(--hm)),transparent);stroke-width:2.1}.l-u .com svg{width:24px;height:24px;fill:color-mix(in srgb,var(--ht) calc(42% + var(--hm)),transparent)}.l-u .com.si svg{fill:var(--hs)}
+.l-u .e{display:block;margin-top:28px;font-weight:200;font-size:36px;line-height:1.2;color:color-mix(in srgb,var(--ht) calc(72% + var(--hm)),transparent);overflow-wrap:anywhere}.l-u .e span{display:inline;border-bottom:1.5px solid color-mix(in srgb,var(--ht) calc(70% + var(--hm)),transparent);padding-bottom:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.l-u .r{display:block;font-weight:300;font-size:37px;line-height:1.35;margin-top:4px;color:var(--ht);overflow-wrap:anywhere}.l-u .r i{font-style:normal;font-weight:200;color:color-mix(in srgb,var(--ht) calc(70% + var(--hm)),transparent)}
+.l-u .txt{display:block;text-align:left;font-size:16px;font-weight:500;color:var(--ht);background:var(--hn);border-radius:8px;padding:6px 9px;margin-top:5px;overflow-wrap:anywhere}
 .l-pie{flex:none;display:flex;background:#5a5a5c}.l-pie button{flex:1;padding:16px 4px;color:#fff;font-size:18px}.l-pie button+button{border-left:1.5px solid #77777a}.l-pie button:active{background:#404042}.l-pie button:disabled{opacity:.4}
 .nota{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:rgba(30,30,34,.9);color:#fff;padding:11px 18px;border-radius:14px;font-size:16px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;text-align:center}.nota.ver{opacity:1}
 @media(max-height:620px){.caja{gap:7px;padding-top:6px}.sup button{width:40px;height:40px}.lcd{min-height:92px}.marcas{height:24px;padding-top:5px}.ope{height:32px;font-size:22px}.teclas{gap:6px 9px}.t,.t.o{font-size:27px}.t.x{font-size:17px}.t.m{font-size:20px}.t.a{font-size:25px}.t.i{font-size:32px}}
@@ -88,6 +90,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 <div class="largo" id="largo" aria-label="Historial"></div>
 <div class="hist" id="hist"><div class="hoja" id="hoja"></div></div>
 <div class="nota" id="nota"></div>
+<script src="calc-sonidos.js?v=1"></script>
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
@@ -161,17 +164,9 @@ function aplicaTema(){ const c = colores(temaDe(temaPuesto())), r = document.doc
 function ponTema(n){ lsSet('ph3_calcplus_tema', n === 'Aluminio' ? null : n); aplicaTema(); }
 
 /* ---------- Sonido de tecla ---------- */
-let AC_ = null; const suena = () => lsGet('ph3_calcplus_sonido') !== '0';
-function clic(){
-  if(!suena()) return;
-  try{ AC_ = AC_ || new (window.AudioContext || window.webkitAudioContext)();
-    const ya = () => { const x = AC_, t = x.currentTime, n = Math.floor(x.sampleRate * .03), b = x.createBuffer(1, n, x.sampleRate), d = b.getChannelData(0); for(let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 6);
-      const r = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(); r.buffer = b; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = .8; g.gain.value = .55; r.connect(f); f.connect(g); g.connect(x.destination); r.start(t);
-      const o = x.createOscillator(), h = x.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(120, t + .04); h.gain.setValueAtTime(.28, t); h.gain.exponentialRampToValueAtTime(.001, t + .055); o.connect(h); h.connect(x.destination); o.start(t); o.stop(t + .06); window._clics = (window._clics || 0) + 1; };
-    if(AC_.state === 'running') ya(); else AC_.resume().then(ya, () => {}); }catch(e){}
-}
-// el iPhone solo deja sonar después de un toque completo: aquí se despierta el sonido
-['touchend', 'click'].forEach(ev => addEventListener(ev, () => { if(AC_ && AC_.state !== 'running') AC_.resume().catch(() => {}); }, { passive:true }));
+// Los sonidos están en calc-sonidos.js, que usan las dos calculadoras
+const suena = () => lsGet('ph3_calcplus_sonido') !== '0', tonoPuesto = () => CalcSon.actual('plusmax');
+function clic(){ if(suena()) CalcSon.toca(tonoPuesto()); }
 
 /* ---------- Teclas ---------- */
 const BORRA = '<svg viewBox="0 0 44 30" aria-hidden="true"><path d="M13 2h27a2 2 0 0 1 2 2v22a2 2 0 0 1-2 2H13L2 15z" fill="currentColor"/><path d="M20 9l12 12M32 9L20 21" stroke="var(--d2)" stroke-width="3.6" stroke-linecap="round"/></svg>';
@@ -230,17 +225,31 @@ function tecla(k){
 }
 let _tn; function nota(t){ const n = $('#nota'); n.textContent = t; n.classList.add('ver'); clearTimeout(_tn); _tn = setTimeout(() => n.classList.remove('ver'), 1200); }
 
+/* ---------- Color del historial ---------- */
+const HCOL = [['Amarillo', '#fdf3b8'], ['Rosa', '#fbd9e6'], ['Melocotón', '#fde0c8'], ['Verde', '#d3efd3'], ['Agua', '#ccecee'], ['Azul', '#cfe2f8'], ['Lila', '#e2d8f8'], ['Crema', '#f6ecdd'], ['Blanco', '#ffffff'], ['Gris', '#dfe1e5'], ['Oscuro', '#2d2f36']];
+const colHist = () => { const v = lsGet('ph3_calcplus_hcol') || ''; return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : HCOL[0][1]; };
+function colsHist(b){ if(b === HCOL[0][1]) return { h1:'#fbeea6', h2:b, hf:'#fff8d2', hn:'#fbe9a0', ht:'#33290a', hs:'#c07a00', hm:'8%' };
+  const cla = lum(b) > .18, ht = cla ? mez(b, '#000000', lum(b) > .5 ? .86 : 1) : '#ffffff', hf = cla ? mez(b, '#ffffff', .5) : mez(b, '#000000', .16); return { h1:mez(b, '#000000', cla ? .06 : .14), h2:b, hf, hn:cla ? mez(b, '#000000', .06) : mez(b, '#ffffff', .16), ht, hs:cla ? mez(b, '#000000', .62) : '#ffd54a', hm:lum(b) > .5 || lum(b) < .04 ? '16%' : '36%' }; }
+function ponHist(b){ if(b) lsSet('ph3_calcplus_hcol', b === HCOL[0][1] ? null : b); const c = colsHist(colHist()); for(const k in c) $('#largo').style.setProperty('--' + k, c[k]); }
+function htmlHist(){ const h = colHist(), otro = !HCOL.some(x => x[1] === h), m = c => { const k = colsHist(c); return '<i style="background:' + k.h2 + ';color:' + k.ht + '">1+2</i>'; };
+  return '<div class="hc">' + HCOL.map(([n, c]) => '<button data-hc="' + c + '"' + (c === h ? ' class="on"' : '') + '>' + m(c) + n + '</button>').join('') + '<label' + (otro ? ' class="on"' : '') + '>' + (otro ? m(h) : '<i style="background:conic-gradient(red,#ff0,#0c0,#0cf,#00f,#f0f,red)"></i>') + 'Otro color<input type="color" value="' + h + '" aria-label="Otro color para el historial"></label></div>'; }
+function oyeHist(cont, otra){ cont.querySelectorAll('[data-hc]').forEach(b => b.onclick = e => { e.stopPropagation(); ponHist(b.dataset.hc); otra(); }); const i = cont.querySelector('.hc input'); i.oninput = () => ponHist(i.value); i.onchange = otra; }
+function elegirHist(){ hoja('<div class="cab"><h2>🎨 Color del historial</h2><button data-x>✓ Listo</button></div><div class="lista" id="hcol" style="padding:2px"></div>'); const pon = () => { $('#hcol').innerHTML = EST + '<div class="pmx">' + htmlHist() + '</div>'; oyeHist($('#hcol'), pon); }; pon(); }
+// Todo el historial como texto, de la primera cuenta a la última
+const textoHist = () => [...H].reverse().map(x => (x.t ? cuando(x.t) + ' · ' : '') + x.e.replace(/(\d|\)|%)([+−×÷])/g, '$1 $2 ') + ' = ' + x.r + (x.no ? ' (' + x.no + ')' : '')).join('\n');
+
 /* ---------- Historial: la pantalla se alarga hacia abajo ---------- */
 const MES = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
 const cuando = t => { const d = new Date(t || 0); return t ? d.getDate() + ' ' + MES[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + ', ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') : ''; };
 const COM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 3h20v19l-4-4H2zM6 7v1.8h12V7zm0 3.3v1.8h12v-1.8zm0 3.3v1.8h12v-1.8z"/></svg>';
+const CPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M5 16H4.500a1.500 1.500 0 0 1-1.500-1.500V4.500A1.500 1.500 0 0 1 4.500 3H14a1.500 1.500 0 0 1 1.500 1.500V5"/></svg>';
 const separa = e => esc(e).replace(/(\d|\)|%)([+−×÷])/g, '$1 $2 ');
-function historial(){
-  const g = []; H.forEach((x, i) => { const u = '<div class="l-u" data-h="' + i + '" role="button"><time>' + cuando(x.t) + '</time><button class="com' + (x.no ? ' si' : '') + '" data-com="' + i + '" aria-label="' + (x.no ? 'Cambiar la nota' : 'Poner una nota') + '">' + COM + '</button><span class="e"><span>' + separa(x.e) + '</span></span><span class="r"><i>=</i> ' + esc(x.r) + '</span>' + (x.no ? '<span class="txt">' + esc(x.no) + '</span>' : '') + '</div>';
+function historial(){ ponHist();
+  const g = []; H.forEach((x, i) => { const u = '<div class="l-u" data-h="' + i + '" role="button"><time>' + cuando(x.t) + '</time><button class="cop" data-cop="' + i + '" aria-label="Copiar este resultado">' + CPY + '</button><button class="com' + (x.no ? ' si' : '') + '" data-com="' + i + '" aria-label="' + (x.no ? 'Cambiar la nota' : 'Poner una nota') + '">' + COM + '</button><span class="e"><span>' + separa(x.e) + '</span></span><span class="r"><i>=</i> ' + esc(x.r) + '</span>' + (x.no ? '<span class="txt">' + esc(x.no) + '</span>' : '') + '</div>';
     if(i && H[i - 1].c) g[g.length - 1] += u; else g.push(u); });   // las cuentas encadenadas van juntas en la misma ficha
   const L = $('#largo'), sc = $('.l-lista') ? $('.l-lista').scrollTop : 0, a = $('#lcd').getBoundingClientRect(), b = $('#teclas').getBoundingClientRect(), ya = L.classList.contains('ver');
   Object.assign(L.style, { left:Math.min(a.left, b.left) + 'px', top:Math.min(a.top, b.top) + 'px', width:Math.max(a.right, b.right) - Math.min(a.left, b.left) + 'px', height:Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top) + 4 + 'px' });
-  L.innerHTML = '<div class="l-arr"><div><button data-copia>📋 Copiar</button><em>' + pinta(IVA) + '%</em></div><p>' + esc($('#val').textContent) + '</p></div><div class="l-lista">' + (g.length ? g.map(x => '<div class="l-gr">' + x + '</div>').join('') : '<p class="vacio">Todavía no hay ninguna cuenta.</p>') + '</div><div class="l-pie"><button data-vacia' + (H.length ? '' : ' disabled') + '>Borrar historial</button><button data-x>Cerrar</button></div>';
+  L.innerHTML = '<div class="l-arr"><div><button data-copia>📋 Resultado</button><button data-todo' + (H.length ? '' : ' disabled') + '>📋 Todo</button><button data-color aria-label="Color del historial">🎨</button><em>' + pinta(IVA) + '%</em></div><p>' + esc($('#val').textContent) + '</p></div><div class="l-lista">' + (g.length ? g.map(x => '<div class="l-gr">' + x + '</div>').join('') : '<p class="vacio">Todavía no hay ninguna cuenta.</p>') + '</div><div class="l-pie"><button data-vacia' + (H.length ? '' : ' disabled') + '>Borrar historial</button><button data-x>Cerrar</button></div>';
   L.classList.add('ver'); if(ya) $('.l-lista').scrollTop = sc;
   const p = $('.l-arr p'); if(p.scrollWidth > p.clientWidth) p.style.fontSize = Math.max(18, Math.floor(parseFloat(getComputedStyle(p).fontSize) * p.clientWidth / p.scrollWidth) - 1) + 'px';
 }
@@ -248,6 +257,9 @@ function cierraHist(){ $('#largo').classList.remove('ver'); }
 $('#largo').addEventListener('click', e => { const c = e.target.closest('[data-com]'), b = e.target.closest('button'), u = e.target.closest('[data-h]');
   if(c) ponNota(+c.dataset.com);
   else if(b && 'copia' in b.dataset) copiar(escrito().replace(/\./g, ''));
+  else if(b && 'cop' in b.dataset) copiar(String(H[+b.dataset.cop].r).replace(/\./g, ''));
+  else if(b && 'todo' in b.dataset) copiar(textoHist(), '📋 Copiado todo el historial: ' + H.length + (H.length === 1 ? ' cuenta' : ' cuentas'));
+  else if(b && 'color' in b.dataset) elegirHist();
   else if(b && 'vacia' in b.dataset) hoja('<h2>¿Borrar todo el historial?</h2><button class="b" data-borrah style="text-align:center;background:#c62828;color:#fff;border-color:#c62828">Sí, borrar</button><button class="b" data-x style="text-align:center">Cancelar</button>');
   else if(b) cierraHist();
   else if(u){ const x = H[+u.dataset.h]; cierraHist(); if(!E.op) E.expr = ''; E.act = String(x.n); E.nuevo = !E.op; E.res = false; ver(); } });
@@ -262,30 +274,34 @@ function opciones(){ hoja('<div class="cab"><h2>⚙️ Configuración de la calc
 const EST = `<style>.pmx{display:flex;flex-direction:column;gap:12px;color:var(--ink,#222)}.pmx h4{font-size:16px;font-weight:800;margin:6px 2px 0}.pmx p{font-size:13.5px;line-height:1.35;margin:-6px 2px 0;color:var(--ink2,#66666c)}
 .pmx button{font:inherit;color:inherit;cursor:pointer}.pmx .li{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:14px;background:var(--card,#fff);border:1.5px solid var(--line,#d3d3d6);text-align:left;font-size:16px;font-weight:700}.pmx .li span{flex:1}.pmx .li small{display:block;font-size:13px;font-weight:500;color:var(--ink2,#6b6b70);margin-top:2px}
 .pmx .int{flex:none;width:54px;height:32px;border-radius:17px;background:#b9b9c0;position:relative;transition:background .15s}.pmx .int::after{content:'';position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:left .15s}.pmx .on .int{background:#2e9e57}.pmx .on .int::after{left:25px}
-.pmx .dos,.pmx .iv{display:grid;grid-template-columns:1fr 1fr;gap:9px}.pmx .iv{grid-template-columns:repeat(4,1fr)}.pmx .bt{padding:12px 6px;border-radius:14px;background:var(--card,#fff);border:2px solid var(--line,#d3d3d6);font-weight:700;font-size:15px;text-align:center}.pmx .bt.on{border-color:var(--accent,#e5201c);box-shadow:0 0 0 1px var(--accent,#e5201c)}
+.pmx .dos,.pmx .iv{display:grid;grid-template-columns:1fr 1fr;gap:9px}.pmx .iv{grid-template-columns:repeat(4,1fr)}.pmx .bt{padding:12px 6px;border-radius:14px;background:var(--card,#fff);border:2px solid var(--line,#d3d3d6);font-weight:700;font-size:15px;text-align:center}.pmx .bt small{display:block;font-size:12px;font-weight:500;color:var(--ink2,#6b6b70);margin-top:2px;line-height:1.2}.pmx .bt.on{border-color:var(--accent,#e5201c);box-shadow:0 0 0 1px var(--accent,#e5201c)}
 .pmx .te{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:9px}.pmx .te button{padding:6px 6px 8px;border-radius:14px;background:var(--card,#fff);border:2px solid var(--line,#d3d3d6);font-size:12.5px;font-weight:700;line-height:1.2;text-align:center}.pmx .te button.on{border-color:var(--accent,#e5201c);box-shadow:0 0 0 1px var(--accent,#e5201c)}
 .pmx .mi{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;border-radius:9px;margin-bottom:6px}.pmx .mi i{grid-column:1/-1;height:18px;border-radius:4px;border:1px solid rgba(0,0,0,.35)}.pmx .mi em{height:14px;border-radius:3px;border:1px solid}
+.pmx .hc{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}.pmx .hc button,.pmx .hc label{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 3px 7px;border-radius:13px;background:var(--card,#fff);border:2px solid var(--line,#d3d3d6);font-size:12.5px;font-weight:700;color:var(--ink,#222);cursor:pointer;text-align:center}.pmx .hc .on{border-color:var(--accent,#e5201c);box-shadow:0 0 0 1px var(--accent,#e5201c)}.pmx .hc i{display:grid;place-items:center;width:100%;height:32px;border-radius:8px;border:1px solid rgba(0,0,0,.25);font-style:normal;font-weight:400;font-size:15px}.pmx .hc input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;cursor:pointer}
 .pmx .co{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pmx .co label{display:flex;align-items:center;gap:9px;font-size:14.5px;font-weight:600;background:var(--card,#fff);border:1.5px solid var(--line,#d3d3d6);border-radius:12px;padding:7px 9px}.pmx .co input{flex:none;width:40px;height:34px;padding:0;border:0;background:none}</style>`;
 function pintarAjustes(cont, alVolver){
   const p = padre(), t0 = temaPuesto(), mini = c => '<span class="mi" style="background:linear-gradient(180deg,' + c.f1 + ',' + c.f2 + ')"><i style="background:' + c.l + '"></i>' + 'moaddodi'.split('').map(k => '<em style="background:' + c[k + 2] + ';border-color:' + c[k + 'b'] + '"></em>').join('') + '</span>';
   const lista = [...TEMAS.map(x => x[0]), ...(MIO ? ['Mis colores'] : [])], m = mioBien(MIO), fijo = [21, 10, 4].includes(IVA);
   cont.innerHTML = EST + '<div class="pmx">' + (p ? '<h4>🧮 ¿Qué calculadora quieres?</h4><div class="dos"><button class="bt" data-pm="normal">La de siempre</button><button class="bt on" data-pm="plus">PlusMax</button></div>' : '')
-    + '<h4>🔊 Sonido</h4><button class="li' + (suena() ? ' on' : '') + '" data-pm="sonido" role="switch" aria-checked="' + suena() + '"><span>Sonido de las teclas<small>' + (suena() ? 'Suena al pulsar' : 'En silencio') + '</small></span><i class="int"></i></button>'
+    + '<h4>🔊 Sonido</h4><button class="li' + (suena() ? ' on' : '') + '" data-pm="sonido" role="switch" aria-checked="' + suena() + '"><span>Sonido de las teclas<small>' + (suena() ? 'Suena al pulsar' : 'En silencio') + '</small></span><i class="int"></i></button><div class="dos">' + CalcSon.LISTA.map(([v, n, d]) => '<button class="bt' + (suena() && tonoPuesto() === v ? ' on' : '') + '" data-pm="tono" data-v="' + v + '">' + n + '<small>' + d + '</small></button>').join('') + '</div>'
     + '<h4>％ IVA de las teclas IVA − e IVA ＋</h4><div class="iv">' + [21, 10, 4].map(n => '<button class="bt' + (IVA === n ? ' on' : '') + '" data-pm="iva" data-v="' + n + '">' + n + ' %</button>').join('') + '<button class="bt' + (fijo ? '' : ' on') + '" data-pm="ivaotro">' + (fijo ? 'Otro' : pinta(IVA) + ' %') + '</button></div>'
     + '<h4>🎨 Temas de la PlusMax</h4><div class="te">' + lista.map(n => '<button data-pm="tema" data-v="' + esc(n) + '"' + (n === t0 ? ' class="on"' : '') + '>' + mini(colores(temaDe(n))) + esc(n) + '</button>').join('') + '</div>'
+    + '<h4>🕘 Color del historial</h4>' + htmlHist()
     + '<h4>🖍 Hacer mis colores</h4><p>Toca un cuadradito y elige. Se pone al momento.</p><div class="co">' + [['f', 'Fondo'], ['l', 'Pantalla'], ['d', 'Números'], ['o', 'Operaciones'], ['m', 'Memoria'], ['i', 'Igual'], ['a', 'Borrar']].map(([k, n]) => '<label><input type="color" data-mio="' + k + '" value="' + m[k] + '">' + n + '</label>').join('') + '</div></div>';
   const otra = () => { const s = cont.scrollTop; pintarAjustes(cont, alVolver); cont.scrollTop = s; };
   cont.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { const v = b.dataset.v, q = b.dataset.pm;
     if(q === 'normal'){ cierra(); if(alVolver) alVolver(); else if(p && p.ponerCalc) p.ponerCalc('normal', true); }
     else if(q === 'sonido'){ lsSet('ph3_calcplus_sonido', suena() ? '0' : null); clic(); otra(); }
+    else if(q === 'tono'){ CalcSon.elegir(v); lsSet('ph3_calcplus_sonido', null); clic(); otra(); }
     else if(q === 'iva'){ ponIva(+v, true); otra(); }
     else if(q === 'ivaotro'){ const i = b.closest('.iv'); i.outerHTML = '<div class="iv" style="grid-template-columns:1fr auto"><input inputmode="decimal" placeholder="Otro %" aria-label="Otro porcentaje" style="min-width:0;padding:11px;border-radius:12px;border:1.5px solid #bbb;font-size:17px"><button class="bt" style="padding:0 20px">Poner</button></div>'; const n = cont.querySelector('.iv input'); n.focus(); cont.querySelector('.iv button').onclick = () => { if(ponIva(parseFloat(n.value.replace(',', '.')), true)) otra(); else n.style.borderColor = '#e5201c'; }; }
     else if(q === 'tema'){ ponTema(v); otra(); } });
+  oyeHist(cont, otra);
   cont.querySelectorAll('[data-mio]').forEach(i => { i.oninput = () => { MIO = mioBien(MIO); MIO[i.dataset.mio] = i.value; lsSet('ph3_calcplus_mio', JSON.stringify(MIO)); ponTema('Mis colores'); }; i.onchange = otra; });
 }
-window.PlusMax = { pintarAjustes, aplicaTema };
+window.PlusMax = { pintarAjustes, aplicaTema, abre(x){ cierra(); cierraHist(); if(x === 'hist') historial(); else if(x === 'conf') opciones(); } };   // abre(): lo usa el Manual para llevar aquí
 function ponIva(n, sigue){ if(!isFinite(n) || n < 0 || n > 100){ nota('Escribe un número del 0 al 100'); return false; } IVA = n; lsSet('ph3_calcplus_iva', String(n)); if(!sigue) cierra(); ver(); nota('IVA: ' + pinta(n) + ' %'); return true; }
-function copiar(t){ const bien = () => nota('📋 Copiado: ' + t); const x = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(a); a.select(); try{ document.execCommand('copy'); bien(); }catch(e){} a.remove(); }; try{ navigator.clipboard.writeText(t).then(bien, x); }catch(e){ x(); } }
+function copiar(t, di){ const bien = () => nota(di || '📋 Copiado: ' + t); const x = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(a); a.select(); let ok = false; try{ ok = document.execCommand('copy'); }catch(e){} a.remove(); if(ok) bien(); else nota('No se ha podido copiar'); }; try{ navigator.clipboard.writeText(t).then(bien, x); }catch(e){ x(); } }
 $('#hist').addEventListener('click', e => { if(e.target.id === 'hist'){ cierra(); return; } const b = e.target.closest('button'); if(!b || e.target.closest('.pmx')) return; const d = b.dataset;
   if('borrah' in d){ H = []; lsSet('ph3_calcplus_hist', null); cierra(); ver(); historial(); }
   else if(d.notaok != null){ const x = H[+d.notaok], t = $('#notaT').value.trim(); if(t) x.no = t; else delete x.no; lsSet('ph3_calcplus_hist', JSON.stringify(H)); cierra(); historial(); }

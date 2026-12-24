@@ -120,12 +120,14 @@ body.edit-mode .calc-key:active::after, body.edit-mode .calc-mini-key:active::af
   background:linear-gradient(180deg,var(--tile1,#fff),var(--tile2,#e6e6ea));box-shadow:0 4px 0 rgba(0,0,0,.10),0 8px 16px rgba(30,30,40,.14),inset 0 1px 0 rgba(255,255,255,.9)}
 .calc-portada svg{width:30px;height:30px;display:block}
 .calc-portada:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.12)}
+.calc-menu{margin-right:auto;width:46px;height:46px;display:grid;place-items:center;border:0;background:none;color:var(--calc-display-text,#2c2c2e);cursor:pointer;border-radius:14px}.calc-menu[hidden]{display:none}.calc-menu svg{width:32px;height:32px}.calc-menu:active{background:rgba(0,0,0,.1)}
 .calc-top-bar{margin-top:10px!important;justify-content:flex-end!important}  /* el botón de la portada, arriba a la derecha (más cómodo con el móvil) */
 </style>
 </head>
 <body ontouchstart="">
 <div class="calculator-shell" id="calculator-shell" onclick="if(typeof isEditMode!=='undefined' && isEditMode) handleEditModeSelect('shell')">
   <div class="calc-top-bar">
+    <button class="calc-menu" id="calc-menu" onclick="abrirConfCalc()" title="Configuración" aria-label="Configuración de la calculadora" hidden><svg viewBox="0 0 32 32" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 8h24M4 16h24M4 24h24"/></svg></button>
     <button class="calc-portada" id="calc-portada" onclick="irPortada()" title="Portada" aria-label="Ir a la portada"></button>
   </div>
   
@@ -213,6 +215,7 @@ body.edit-mode .calc-key:active::after, body.edit-mode .calc-mini-key:active::af
   </div>
 </div>
 
+<script src="calc-sonidos.js?v=1"></script>
 <script>
 // LocalStorage helpers
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -254,7 +257,7 @@ try {
 } catch(e) {}
 
 let CALC_CURRENT='0', CALC_PREVIOUS=null, CALC_OPERATOR='', CALC_JUST_EVALUATED=false;
-let CALC_SOUND=true, CALC_AUDIO=null;
+let CALC_SOUND=true;
 let CALC_PERCENT_TOOL='';
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && CALC_PERCENT_TOOL) toggleCalcPercentTool(CALC_PERCENT_TOOL); });
 let ACTIVE_TOOL_INPUT=null;
@@ -373,18 +376,9 @@ function clearHistory() {
   toggleHistory();
 }
 
-function calcBeep(){
-  if(!CALC_SOUND)return;
-  try{
-    const Ctx=window.AudioContext||window.webkitAudioContext;
-    CALC_AUDIO=CALC_AUDIO||new Ctx();
-    const osc=CALC_AUDIO.createOscillator(),gain=CALC_AUDIO.createGain(),now=CALC_AUDIO.currentTime;
-    osc.type='sine';osc.frequency.setValueAtTime(520,now);osc.frequency.exponentialRampToValueAtTime(230,now+.045);
-    gain.gain.setValueAtTime(.035,now);gain.gain.exponentialRampToValueAtTime(.001,now+.05);
-    osc.connect(gain);gain.connect(CALC_AUDIO.destination);
-    osc.start(now);osc.stop(now+.055);
-  }catch(e){}
-}
+// Los sonidos están en calc-sonidos.js, que usan las dos calculadoras
+function calcBeep(){ if(CALC_SOUND) CalcSon.toca(CalcSon.actual('siempre')); }
+function ponerTono(v){ CalcSon.elegir(v); if(!CALC_SOUND){ CALC_SOUND=true; lsSet('ph3_calc_sound','1'); updateCalc(); } calcBeep(); }
 function toggleCalculatorSound(){CALC_SOUND=!CALC_SOUND;lsSet('ph3_calc_sound',CALC_SOUND?'1':'0');updateCalc();calcBeep();}
 
 function handleColorsEditModal(action) {
@@ -739,11 +733,14 @@ function pintarDeLaApp(){
   if(p){ const c=p.App.ajustes.colores, r=document.documentElement.style; ['dark','accent','tile1','tile2'].forEach(k=>r.setProperty('--'+k,c[k])); b.innerHTML=p.icono('portada'); }
   else b.textContent='‹';
 }
+// V20.28 · ☰: la configuración de la calculadora (cuál quieres, sonido y temas), como en la PlusMax
+function abrirConfCalc(){ if(typeof isEditMode!=='undefined' && isEditMode) return; const p=appPadre(); try{ if(p && p.confCalc) p.confCalc(); }catch(e){} }
 // lo llama la app cuando cambias de tema
 function alCambiarTemaApp(){ pintarDeLaApp(); try{ const saved=JSON.parse(lsGet('ph3_calc_theme')||'null'); if(!saved||saved.app) setCalculatorTheme(CALCULATOR_THEMES[0]); }catch(e){} }
 
 // Init
 window.onload = () => {
+  { const p=appPadre(), m=document.getElementById('calc-menu'); if(m && p && p.confCalc) m.hidden=false; }
   CALC_SOUND=lsGet('ph3_calc_sound')==='1';
   const palette=document.getElementById('calculator-palette');
   renderThemes();
