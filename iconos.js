@@ -181,6 +181,11 @@ const ICO = {
     <text x="26" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="16" fill="var(--dark)">GIF</text>
     <circle cx="48" cy="48" r="11.5" fill="var(--accent)" stroke="#fff" stroke-width="3"/><path d="M45 42.8v10.4l8.4-5.2z" fill="#fff"/>
   </svg>`,
+  foto: `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="6" y="14" width="47" height="39" rx="8" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
+    <circle cx="18" cy="26" r="4.2" fill="var(--accent)"/><path d="M9 47l12-13 9 9 7-8 13 14v1a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2z" fill="var(--dark)"/>
+    <circle cx="48" cy="18" r="12" fill="var(--accent)" stroke="#fff" stroke-width="3"/><path d="M48 10.5l1.9 5.6 5.6 1.9-5.6 1.9L48 25.5l-1.9-5.6-5.6-1.9 5.6-1.9z" fill="#fff"/>
+  </svg>`,
   traduce: `<svg viewBox="0 0 64 64" aria-hidden="true">
     <rect x="6" y="9" width="32" height="26" rx="7" fill="#fff" stroke="var(--dark)" stroke-width="4.5"/>
     <path d="M14 35l-3 9 10-9" fill="#fff" stroke="var(--dark)" stroke-width="4" stroke-linejoin="round"/>

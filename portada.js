@@ -39,6 +39,7 @@ async function salirAPortada(){
   if($('#trV')) Traduce.cerrar();
   if($('#viV') && !await Video.cerrar()) return;
   if($('#giV')) Gif.cerrar();
+  if($('#foV')) Foto.cerrar();
   if($('#manualV')) Manual.cerrar();
   if($('#poAnio')) AnioPO.cerrar();
   try{ if(typeof Gastos !== 'undefined' && Gastos.abierto()) await Gastos.cerrar(); }catch(e){ console.warn(e); }
@@ -68,7 +69,8 @@ const Portada = {
     { k:'blocn',   t:'Bloc de notas', ico:'blocn',   c:'var(--accent)' },
     { k:'traduce', t:'Traducción', ico:'traduce', c:'var(--dark)' },
     { k:'video',   t:'Video',  ico:'video',  c:'var(--accent)' },
-    { k:'gif',     t:'Gif',    ico:'gif',    c:'var(--dark)' }
+    { k:'gif',     t:'Gif',    ico:'gif',    c:'var(--dark)' },
+    { k:'foto',    t:'Foto',   ico:'foto',   c:'var(--accent)' }
   ],
   saludo(){
     const h = new Date().getHours(), n = (typeof Nube !== 'undefined' && Nube.perfil && Nube.perfil.nombre) || '';
@@ -85,8 +87,9 @@ const Portada = {
   },
   info(k){
     const hoy = hoyIso(), pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
-    if(k === 'video') return 'Cortar vídeos y guardarlos';
-    if(k === 'gif') return 'Fotos que se mueven';
+    if(k === 'video') return 'Cortar, sonido y música';
+    if(k === 'gif') return 'Hacer y cambiar gifs';
+    if(k === 'foto') return 'Quitar fondo, piel y títulos';
     if(k === 'traduce') return 'Habla y traduce · 🇪🇸 🏳️ 🇬🇧';
     if(k === 'blocn'){ const n = (Bloc.libres && Bloc.libres.blocs.length) || +(lsGet('ph3-blocs-n') || 0); return n ? pl(n, 'bloc', 'blocs') + ' · sin contraseña' : 'Notas sin contraseña'; }
     try{
@@ -168,7 +171,7 @@ const Portada = {
       this._hRej = hRej;
     }
     $('#poCajaSitio').innerHTML = '';
-    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else if(b.dataset.ir === 'traduce') Traduce.abrir(); else if(b.dataset.ir === 'video') Video.abrir(); else if(b.dataset.ir === 'gif') Gif.abrir(); else this.entrarEn(b.dataset.ir, b); });
+    $$('#vPortada [data-ir]').forEach(b => b.onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; if(b.dataset.ir === 'teams') Teams.nueva(); else if(b.dataset.ir.startsWith('web')) Webs.abrir(b.dataset.ir); else if(b.dataset.ir === 'manual') abrirManual(); else if(b.dataset.ir === 'guardar') Ajustes.abrir('donde'); else if(b.dataset.ir === 'blocn') Bloc.abrirLibre(); else if(b.dataset.ir === 'traduce') Traduce.abrir(); else if(b.dataset.ir === 'video') Video.abrir(); else if(b.dataset.ir === 'gif') Gif.abrir(); else if(b.dataset.ir === 'foto') Foto.abrir(); else this.entrarEn(b.dataset.ir, b); });
     $('#vPortada [data-conf]').onclick = e => { if(Date.now() - (this._soltado || 0) < 600) return; const b = e.currentTarget; b.classList.add('girando'); setTimeout(() => { b.classList.remove('girando'); Ajustes.abrir(); }, 420); };
     const bc = $('#vPortada [data-bloc]'); if(bc) bc.onclick = () => { if(Date.now() - (this._soltado || 0) < 600) return; this.abrirCaja(bc); };
     if(entrar){ const v = $('#vPortada'); v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra'); clearTimeout(this._tEntra); this._tEntra = setTimeout(() => v.classList.remove('entra'), 1600); }   // la animación de entrada, una sola vez
@@ -353,13 +356,13 @@ const Calc = {
     this._carga = new Promise(ok => {
       const f = $('#calcFrame');
       f.addEventListener('load', () => setTimeout(() => ok(this.win()), 60), { once:true });
-      f.src = 'calculadora.html?v=192';
+      f.src = 'calculadora.html?v=223';
     });
     return this._carga;
   },
   // V20.24 · Hay dos calculadoras: la de siempre y la PlusMax (se elige en Configuración › Calculadora). La PlusMax va en su propio marco.
   cual(){ return lsGet('ph3-calc-cual') === 'plusmax' ? 'plusmax' : 'normal'; },
-  marcoPlus(){ let f = $('#calcFrameP'); if(!f){ f = document.createElement('iframe'); f.id = 'calcFrameP'; f.title = 'Calculadora PlusMax'; f.src = 'calculadora-plus.html?v=220'; $('#vCalc').appendChild(f); } return f; },
+  marcoPlus(){ let f = $('#calcFrameP'); if(!f){ f = document.createElement('iframe'); f.id = 'calcFrameP'; f.title = 'Calculadora PlusMax'; f.src = 'calculadora-plus.html?v=223'; $('#vCalc').appendChild(f); } return f; },
   abrir(){ soloVista('vCalc'); const plus = this.cual() === 'plusmax'; if(plus) this.marcoPlus(); else this.cargar();
     $('#calcFrame').hidden = plus; const f = $('#calcFrameP'); if(f) f.hidden = !plus;
     setTimeout(() => { try{ (plus ? f : $('#calcFrame')).contentWindow.focus(); }catch(e){} }, 300); },
@@ -385,13 +388,15 @@ const Calc = {
     cont.innerHTML = `<div class="aj-sec"><h4>🧮 ¿Qué calculadora quieres?</h4>
       <div class="calc-cual"><button class="${plus ? '' : 'on'}" data-cual="normal"><span class="cc-n"><i></i><em></em><em></em><em></em><em></em></span><b>La de siempre</b><small>Con temas, descuento, aumento e IVA</small></button>
         <button class="${plus ? 'on' : ''}" data-cual="plusmax"><span class="cc-p"><i></i><em></em><em></em><em></em><em></em></span><b>Calculadora PlusMax</b><small>Con temas, memoria, GT e IVA</small></button></div></div>
-      <div class="aj-sec"><h4>🔊 Sonido de las teclas</h4><div class="dos-op calc-son"><button class="${sonido ? 'on' : ''}" data-son="1">🔊 Con sonido</button><button class="${sonido ? '' : 'on'}" data-son="0">🔇 En silencio</button></div></div>
+      <div class="aj-sec"><h4>🔊 Sonido de las teclas</h4><div class="dos-op calc-son"><button class="${sonido ? 'on' : ''}" data-son="1">🔊 Con sonido</button><button class="${sonido ? '' : 'on'}" data-son="0">🔇 En silencio</button></div>
+      <div class="dos-op calc-son calc-tonos">${w.CalcSon.LISTA.map(([v, n, d]) => `<button class="${sonido && w.CalcSon.actual('siempre') === v ? 'on' : ''}" data-tono="${v}">${n}<small>${d}</small></button>`).join('')}</div></div>
       <div class="aj-sec"><h4>🧮 Temas de la calculadora${plus ? ' de siempre' : ''}</h4><p class="aj-ayuda">«Como la app» toma los colores del tema que tengas puesto (gris, blanco y rojo, HOME…). En la calculadora, el botón 🎨 tiene además el Modo Diseño para crear los tuyos.</p>
       <div class="calc-temas">${temas.map(caja).join('')}</div>
       ${propios.length ? `<h4 style="margin-top:14px">Mis diseños</h4><div class="calc-temas">${propios.map(caja).join('')}</div>` : ''}</div>
       <button class="btn-pri btn-ancho" id="calcIr">${icIn('calculadora')}Abrir la calculadora</button>`;
-    $$('[data-cual]', cont).forEach(b => b.onclick = () => { ponerCalc(b.dataset.cual); this.pintarAjustes(cont); toast('🧮 ' + (b.dataset.cual === 'plusmax' ? 'Calculadora PlusMax puesta' : 'Calculadora de siempre puesta')); });
+    $$('[data-cual]', cont).forEach(b => b.onclick = () => { ponerCalc(b.dataset.cual); if(Portada.actual === 'calc') Calc.abrir(); this.pintarAjustes(cont); toast('🧮 ' + (b.dataset.cual === 'plusmax' ? 'Calculadora PlusMax puesta' : 'Calculadora de siempre puesta')); });
     $$('[data-son]', cont).forEach(b => b.onclick = () => { if((b.dataset.son === '1') !== sonido) w.toggleCalculatorSound(); this.pintarAjustes(cont); });
+    $$('[data-tono]', cont).forEach(b => b.onclick = () => { w.ponerTono(b.dataset.tono); const s = cont.closest('.aj-pagina, #ajPagina'), y = s ? s.scrollTop : 0; this.pintarAjustes(cont).then(() => { if(s) s.scrollTop = y; }); });
     $$('.calc-tema', cont).forEach(b => b.onclick = () => {
       const t = b.dataset.de === 'f' ? w.CALCULATOR_THEMES[+b.dataset.i] : w.getCustomThemes()[+b.dataset.i];
       w.setCalculatorTheme(t); this.pintarAjustes(cont); toast('🧮 Calculadora: ' + t.name);
@@ -405,6 +410,7 @@ const Calc = {
   }
 };
 
+function confCalc(){ Ajustes.abrir('calc'); }   // el ☰ de la calculadora de siempre
 function ponerCalc(c, abrirla){ lsSet('ph3-calc-cual', c === 'plusmax' ? 'plusmax' : null); if(abrirla) Calc.abrir(); }
 function iconoPortada(){ return icono('portada'); }
 
@@ -715,6 +721,28 @@ const Manual = {
     window.pdfjsLib = L;
     return L;
   },
+  // V20.28 · «Ir a…»: cada tema del manual lleva a su sitio de la app. Solo abre pantallas: no crea ni cambia nada.
+  // Texto del botón y destino en _NO_SUBIR_manual_fuente/textos.js. «conf:página:apartado|título» abre Configuración por ese punto.
+  DEST: {
+    portada: () => irA('portada'), anio: () => AnioPO.abrir(), teams: () => Teams.nueva(), web1: () => Webs.abrir('web1'), blocn: () => Bloc.abrirLibre(), bloc: () => Bloc.abrir(), traduce: () => Traduce.abrir(), conf: () => Ajustes.abrir(),
+    tarea: () => { irA('tareas'); abrirEditor(null); }, caltab: () => { irA('cal'); Cal.elegirTableros(); }, listaop: () => { irA('listas'); Listas.opciones(); }, agnota: () => { irA('agenda'); Agenda.editor(hoyIso(), null); }, agdia: () => { irA('agenda'); Agenda.elegirDia(hoyIso()); Agenda.ponerModo('dia'); }, agbus: () => { irA('agenda'); Agenda.buscar(); },
+    tinuevo: () => { irA('tickets'); Tickets.nuevo(); }, tires: () => { irA('tickets'); Tickets.buscarPdf(); }, gastos: () => { irA('tickets'); Gastos.abrir(); }, stsel: () => { irA('sitios'); Sitios.abrirLista('sel'); }, stcol: () => { irA('sitios'); Sitios.abrirLista('color'); }, sttodo: () => { irA('sitios'); Sitios.abrirLista(''); },
+    video: () => Video.abrir(), gif: x => { Gif.abrir(); if(x && Gif._F.length) Gif.hazlo('pes', { dataset:{ v:x } }); }, foto: x => { Foto.abrir(); if(x && Foto._F) Foto.hazlo('pes', x); },
+    // La PlusMax o la de siempre: si no es la que tienes puesta, no se cambia sola; te lleva a donde se elige
+    calc: async x => { if(x && (x === 'normal') !== (Calc.cual() === 'normal')){ Ajustes.abrir('calc'); toast(x === 'normal' ? '🧮 Ahora tienes la PlusMax. Aquí puedes elegir la de siempre' : '🧮 Para usarla, elige aquí la PlusMax', null, null, 5000); return true; }
+      irA('calc'); if(x && x !== 'normal' && x !== 'plus'){ const P = await Calc.plusLista(); if(P && P.abre && document.body.dataset.vista === 'vCalc') setTimeout(() => P.abre(x), 200); } }
+  },
+  FORM: ['tarea', 'agnota', 'tinuevo', 'teams', 'web1', 'tires', 'agbus', 'gastos', 'bloc', 'caltab', 'listaop', 'anio', 'traduce'],   // abren una ventana donde se escribe o se pregunta: sin aviso encima
+  async va(d, tema){
+    const [k, ...x] = d.split(':'), resto = x.join(':'); this._volver = { parte:this.parte, tema, y:$('#manCuerpo') ? $('#manCuerpo').scrollTop : 0 }; const v = this._volver;
+    $('#toast').classList.remove('ver'); await salirAPortada(); await new Promise(r => setTimeout(r, 380));      // espera a que el botón «atrás» quede en su sitio
+    let dicho = false;
+    try{ if(k === 'conf' && resto){ const [pag, tit] = resto.split('|'), [pg, ac] = pag.split(':'); Ajustes.abrir(pg); if(ac) Ajustes.ir(pg, ac); if(tit) this.senala(tit); }
+      else if(this.DEST[k]) dicho = await this.DEST[k](resto) === true; else irA(k); }catch(e){ console.warn('Manual:', e); irA('portada'); }
+    if(!dicho && !this.FORM.includes(k)) toast('📖 Aquí es', 'Volver al manual', () => this.vuelve(v), 7000);
+  },
+  senala(t){ const busca = q => $$(q).find(x => x.textContent.includes(t)), e = busca('#ajPagina h4, #ajPagina summary') || busca('#ajPagina button, #ajPagina p'); if(!e) return; const c = /BUTTON|P/.test(e.tagName) ? e : e.closest('.aj-tarj, details') || e; setTimeout(() => { c.scrollIntoView({ block:'start', behavior:'smooth' }); c.classList.add('man-aqui'); setTimeout(() => c.classList.remove('man-aqui'), 2600); }, 120); },
+  async vuelve(v){ if(!$('#manualV')){ await salirAPortada(); await new Promise(r => setTimeout(r, 380)); await this.abrir(); } await this.verParte(v.parte); const c = $('#manCuerpo'); if(c) c.scrollTop = v.y; const el = v.tema && $(`[data-tema="${v.tema}"]`); if(el) el.classList.add('man-aqui'); },
   _paq: null, k: 1, parte: null,
   paquete(){
     if(this._paq) return this._paq;
@@ -741,7 +769,7 @@ const Manual = {
     this._pop = () => { if(this.parte){ history.pushState({ manual:1 }, ''); this.verPartes(); } else this.cerrar(true); }; addEventListener('popstate', this._pop);
     v.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; const d = b.dataset;
       if('partes' in d) this.verPartes(); else if('ind' in d) this.irA(0); else if(d.parte) this.verParte(d.parte);
-      else if(d.z) this.zoom(d.z === '1' ? 1 : this.k * (d.z === '+' ? 1.25 : .8)); else if(d.sec != null) this.irA(+d.sec); });
+      else if(d.z) this.zoom(d.z === '1' ? 1 : this.k * (d.z === '+' ? 1.25 : .8)); else if(d.sec != null) this.irA(+d.sec); else if(d.va) this.va(d.va, +d.t || 0); else if('vuelve' in d && this._volver) this.vuelve(this._volver); });
     this.gestos($('#manCuerpo'));
     this.parte = null; await this.verPartes();
   },
@@ -750,7 +778,8 @@ const Manual = {
     $('#manTit').textContent = '📖 Manual'; $('#manualV [data-partes]').hidden = true; $('#manualV [data-ind]').hidden = true; $('#manZoom').hidden = true;
     try{
       const q = await this.paquete(); if(!$('#manualV')) return;
-      c.innerHTML = `<p class="man-que">¿Qué parte quieres leer?</p><div class="man-partes">${q.partes.map(p => `<button data-parte="${esc(p.k)}"><span class="man-ic">${p.k === 'bloc' ? icono('bloc') : icono(p.ico)}</span><span class="man-tx"><b>${esc(this.nombre(p))}</b><small>${esc(p.s)}</small></span></button>`).join('')}</div><p class="man-ver">Manual de la ${esc(VERSION)}</p>`;
+      const vo = this._volver, vp = vo && q.partes.find(p => p.k === vo.parte);
+      c.innerHTML = `${vp ? `<button class="man-va man-seguir" data-vuelve>📖 Seguir leyendo: ${esc(this.nombre(vp))}</button>` : ''}<p class="man-que">¿Qué parte quieres leer?</p><div class="man-partes">${q.partes.map(p => `<button data-parte="${esc(p.k)}"><span class="man-ic">${p.k === 'bloc' ? icono('bloc') : icono(p.ico)}</span><span class="man-tx"><b>${esc(this.nombre(p))}</b><small>${esc(p.s)}</small></span></button>`).join('')}</div><p class="man-ver">Manual de la ${esc(VERSION)}</p>`;
       c.scrollTop = 0; c.scrollLeft = 0;
     }catch(e){ console.warn(e); c.innerHTML = '<div class="man-cargando">No se ha podido abrir el manual. ¿Hay internet?</div>'; }
   },
