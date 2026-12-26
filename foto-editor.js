@@ -1,4 +1,4 @@
-/* PorHacer3 · foto-editor.js (V20.29) — botón «Foto», independiente: abre .heic, .jpg y .png, quita el fondo (foto-ia.js), retoca la piel, pone títulos, recorta, cambia el tamaño y guarda en .png o .jpg.
+/* PorHacer3 · foto-editor.js (V20.30) — botón «Foto», independiente: abre .heic, .jpg y .png, quita el fondo (foto-ia.js), retoca la piel, pone títulos, recorta, cambia el tamaño y guarda en .png o .jpg.
    La foto no sale del aparato. Aquí no se toca nada de la app: si se quita este archivo y su baldosa, todo lo demás sigue igual. */
 const Foto = (() => {
   const O0 = { pin:26, pinP:22, fuerza:70, borde:35, ext:'png', cal:.92, jpg:'#ffffff' }, O = { ...O0 };
@@ -18,10 +18,11 @@ const Foto = (() => {
 
   /* ---------- Deshacer ---------- */
   const peso = c => c ? c.width * c.height * 4 : 0;
-  function apunta(vuelve, b, clase){ if(clase && des.length && des[des.length - 1].clase === clase) return; des.push({ vuelve, b:b || 0, clase }); const tope = movil() ? 110e6 : 320e6; let s = des.reduce((a, d) => a + d.b, 0); while(des.length > 1 && (s > tope || des.length > 60)) s -= des.shift().b; botones(); }
+  let cambios = 0;   // para saber si hay algo sin guardar
+  function apunta(vuelve, b, clase){ cambios++; if(clase && des.length && des[des.length - 1].clase === clase) return; des.push({ vuelve, b:b || 0, clase }); const tope = movil() ? 110e6 : 320e6; let s = des.reduce((a, d) => a + d.b, 0); while(des.length > 1 && (s > tope || des.length > 60)) s -= des.shift().b; botones(); }
   const apuntaTodo = () => { const a = F, t = JSON.stringify(F.tit); apunta(() => { F = a; F.tit = JSON.parse(t); encaja(); }, peso(a.foto) + peso(a.mas) * 2); };
   const apuntaTit = clase => { const t = JSON.stringify(F.tit), s = sel; apunta(() => { F.tit = JSON.parse(t); sel = F.tit.some(z => z.id === s) ? s : null; }, 0, clase); };
-  function deshacer(){ if(ocupado || !des.length || !F) return; rec = null; des.pop().vuelve(); panel(); botones(); pronto(); }
+  function deshacer(){ if(ocupado || !des.length || !F) return; rec = null; cambios++; des.pop().vuelve(); panel(); botones(); pronto(); }
 
   /* ---------- Abrir: jpg, png, heic… ---------- */
   const esHeic = b => { const t = String.fromCharCode(...b.subarray(4, 12)); return /^ftyp(hei|hev|mif1|msf1|avif)/.test(t); };
@@ -36,9 +37,9 @@ const Foto = (() => {
   const aLienzo = (r, area, lado) => { const e = Math.min(1, lado / Math.max(r.w, r.h), Math.sqrt(area / (r.w * r.h))), c = lienzo(r.w * e, r.h * e); ctx(c).drawImage(r.c, 0, 0, c.width, c.height); r.fin(); return c; };
   async function poner(f){
     if(!f || !V || ocupado) return; const h = tapa('⏳ Abriendo la foto…'); ocupado = {}; await espera(30);
-    try{ const c = aLienzo(await leer(f), TOPE, LADO), e = Math.min(1, 1400 / Math.max(c.width, c.height)); des = []; sel = null; rec = null; her = herP = 'mover'; F = { w:c.width, h:c.height, foto:c, ant:reduce(c, c.width * e, c.height * e), mas:null, masV:null, limp:null, fondo:'nada', color:'#ffffff', bdes:null, otra:null, tit:[], sal:null, nombre:(f.name || '').replace(/\.[^.]+$/, '') }; }
+    try{ const c = aLienzo(await leer(f), TOPE, LADO), e = Math.min(1, 1400 / Math.max(c.width, c.height)); des = []; sel = null; rec = null; her = herP = 'mover'; F = { w:c.width, h:c.height, foto:c, ant:reduce(c, c.width * e, c.height * e), mas:null, masV:null, limp:null, fondo:'nada', color:'#ffffff', bdes:null, otra:null, tit:[], sal:null, nombre:(f.name || '').replace(/\.[^.]+$/, '') }; F.guardada = huella(); }
     catch(e){ console.warn('Foto:', e); nota('No se ha podido abrir esa foto. Tiene que ser .heic, .jpg o .png', 4000); }
-    ocupado = null; h.remove(); if(V) pintar();
+    ocupado = null; h.remove(); if(V){ if(F && pes === 't') letras(); pintar(); }
   }
 
   /* ---------- Desenfoque rápido y retoque de la piel ---------- */
@@ -206,7 +207,7 @@ const Foto = (() => {
   const PES = [['q', '✂️', 'Fondo'], ['p', '🪄', 'Piel'], ['t', '🔤', 'Títulos'], ['m', '📐', 'Tamaño']];
   function pintar(){
     if(!V) return; const C = q('#foC'), Z = q('#foP'), con = !!F; Z.style.display = con ? '' : 'none'; C.classList.toggle('con', con);
-    if(!con){ C.innerHTML = `<div class="fo-vacio">${icono('foto')}<p>Elige una foto para quitarle el fondo, retocar la piel, ponerle un título bonito o cambiar su tamaño.</p><button class="gb pri" data-fo="mas">＋ Elegir una foto</button><p class="fo-peq">Vale .heic (iPhone), .jpg y .png. La foto no sale de tu aparato y la original no se toca.</p></div>`; return; }
+    if(!con){ C.innerHTML = `<div class="fo-vacio">${icono('foto')}<p>Elige una foto para quitarle el fondo, retocar la piel, ponerle un título bonito o cambiar su tamaño.</p><button class="gb pri" data-fo="mas">＋ Elegir una foto</button>${pes !== 'q' ? `<p>👉 Al elegirla se abre en <b>${{ p:'Piel', t:'Títulos', m:'Tamaño' }[pes]}</b>.</p>` : ''}<p class="fo-peq">Vale .heic (iPhone), .jpg y .png. La foto no sale de tu aparato y la original no se toca.</p></div>`; return; }
     C.innerHTML = `<div class="fo-iz"><div class="fo-pant" id="foZ"><canvas id="foL"></canvas><div class="fo-lup" id="foLu"><canvas width="220" height="220"></canvas></div><div class="fo-zo"><button data-fo="z-" aria-label="Alejar">－</button><button data-fo="z0" aria-label="Ver entera">⤢</button><button data-fo="z+" aria-label="Acercar">＋</button></div><button class="fo-ant" id="foA">👁 Antes</button></div></div>
       <div class="fo-de"><div class="fo-pes">${PES.map(([k, i, t]) => `<button data-fo="pes" data-v="${k}"><span>${i}</span>${t}</button>`).join('')}</div><div id="foQ"></div></div>`;
     Z.innerHTML = '<button class="gb" data-fo="mas">🖼 Otra foto</button><button class="gb" data-fo="deshacer" id="foD">↶ Deshacer</button><button class="gb pri" data-fo="guardar">💾 Guardar</button>';
@@ -342,19 +343,19 @@ const Foto = (() => {
   function monta(tipo){ const [w, h] = salida(), k = lienzo(w, h), x = ctx(k); if(tipo === 'jpg'){ x.fillStyle = O.jpg; x.fillRect(0, 0, w, h); }
     let c = lienzo(F.w, F.h), y = c.getContext('2d'); escena(y, F.w, F.h, 1, 0, 0, false); if(_cap){ _cap.width = _cap.height = 1; } if(_tl){ _tl.width = _tl.height = 1; } x.drawImage(w < F.w || h < F.h ? reduce(c, w, h) : c, 0, 0, w, h); c.width = c.height = 1; return k; }
   const aBlob = (c, t) => new Promise((ok, mal) => c.toBlob(b => b ? ok(b) : mal(new Error('blob')), t === 'png' ? 'image/png' : 'image/jpeg', O.cal));
-  async function guardar(){
-    if(ocupado || !F) return; if(rec){ rec = null; panel(); } if(F.tit.length) await letras(); const hoy = new Date(), nom = (F.nombre && !/^(image|IMG_?\d*|[\da-f-]{20,})$/i.test(F.nombre) ? F.nombre : 'Foto ' + hoy.getDate() + '-' + (hoy.getMonth() + 1) + '-' + hoy.getFullYear()), h = hoja(`<h3>💾 Guardar la foto</h3><div class="fo-gu"></div>`), z = h.querySelector('.fo-gu'); let blob = null, u = null, vez = 0, nombre = nom;
+  async function guardar(yFuera){
+    if(ocupado || !F) return false; let acaba; const fin = new Promise(ok => { acaba = ok; }); if(rec){ rec = null; panel(); } if(F.tit.length) await letras(); const hoy = new Date(), nom = (F.nombre && !/^(image|IMG_?\d*|[\da-f-]{20,})$/i.test(F.nombre) ? F.nombre : 'Foto ' + hoy.getDate() + '-' + (hoy.getMonth() + 1) + '-' + hoy.getFullYear()), h = hoja(`<h3>💾 Guardar la foto</h3><div class="fo-gu"></div>`), z = h.querySelector('.fo-gu'); let blob = null, u = null, vez = 0, nombre = nom;
     const trans = () => F.mas && F.fondo === 'nada';
     const pon = async () => { const n = ++vez; blob = null; const [w, h2] = salida(); z.innerHTML = `<div class="fo-mu"><img alt="Tu foto" ${u ? `src="${u}"` : ''}></div>${op('ext', O.ext, [['png', '.png'], ['jpg', '.jpg']])}<p class="fo-peq">${O.ext === 'png' ? (trans() ? 'Guarda el fondo transparente.' : 'La mejor calidad. Pesa más.') : trans() ? 'En .jpg no puede haber transparencia: detrás irá este color.' : 'Pesa menos. Va bien para enviarla.'}</p>${O.ext === 'jpg' ? (trans() ? colores('jpg', O.jpg) : '') + op('cal', O.cal, [[.97, 'Máxima'], [.92, 'Buena'], [.78, 'Ligera']]) : ''}<input type="text" value="${e_(nombre)}" maxlength="80" aria-label="Nombre" autocomplete="off"><p id="foPe">Preparando…</p>${movil() ? '<p class="fo-peq">Al pulsar Guardar, elige «Guardar imagen» (va a Fotos) o «Guardar en Archivos».</p>' : ''}<div class="fo-dos"><button class="gb" data-no>Cerrar</button><button class="gb pri" data-ok disabled>💾 Guardar</button></div>`;
       await espera(40); try{ const c = monta(O.ext), b = await aBlob(c, O.ext); c.width = c.height = 1; if(n !== vez || !h.isConnected) return; blob = b; if(u) URL.revokeObjectURL(u); u = URL.createObjectURL(b); z.querySelector('img').src = u; z.querySelector('#foPe').innerHTML = `<b>${w} × ${h2}</b> · ${mb(b.size)}`; z.querySelector('[data-ok]').disabled = false; Foto._ultimo = { blob:b, w, h:h2, ext:O.ext }; }catch(e){ console.warn('Foto:', e); if(n === vez && h.isConnected) z.querySelector('#foPe').textContent = 'No se ha podido preparar. Prueba con un tamaño más pequeño (📐 Tamaño).'; } };
     h.oninput = e => { if(e.target.type === 'text') nombre = e.target.value; }; h.onchange = e => { if(e.target.dataset.c === 'jpg'){ O.jpg = e.target.value; guardaO(); pon(); } };
-    h.onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if(e.target === h || (b && 'no' in b.dataset)){ vez++; h.remove(); if(u) URL.revokeObjectURL(u); return; } if(!b) return; if('ok' in b.dataset){ if(blob) sacar(blob, (nombre.replace(/[\\/:*?"<>|#%&]/g, ' ').trim() || 'Foto') + '.' + O.ext); return; } const v = b.dataset.v; if(b.dataset.fo === 'ext') O.ext = v; else if(b.dataset.fo === 'cal') O.cal = +v; else if(b.dataset.fo === 'col') O.jpg = v; else return; guardaO(); pon(); };
-    pon();
+    h.onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if(e.target === h || (b && 'no' in b.dataset)){ vez++; h.remove(); if(u) URL.revokeObjectURL(u); acaba(false); return; } if(!b) return; if('ok' in b.dataset){ if(blob) sacar(blob, (nombre.replace(/[\\/:*?"<>|#%&]/g, ' ').trim() || 'Foto') + '.' + O.ext).then(si => { if(!si || !F) return; F.guardada = huella(); if(yFuera){ vez++; h.remove(); if(u) URL.revokeObjectURL(u); acaba(true); } }); return; } const v = b.dataset.v; if(b.dataset.fo === 'ext') O.ext = v; else if(b.dataset.fo === 'cal') O.cal = +v; else if(b.dataset.fo === 'col') O.jpg = v; else return; guardaO(); pon(); };
+    pon(); return fin;
   }
-  function sacar(blob, nom){
+  async function sacar(blob, nom){   // true = guardada
     const baja = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('💾 «' + nom + '» guardado (mira en Descargas)', null, null, 4000); };
-    if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ navigator.share({ files:[f] }).catch(e => { if(e && e.name !== 'AbortError') baja(); }); return; } }
-    baja();
+    if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ try{ await navigator.share({ files:[f] }); return true; }catch(e){ if(e && e.name === 'AbortError') return false; } } }
+    baja(); return true;
   }
 
   /* ---------- Botones ---------- */
@@ -388,17 +389,21 @@ const Foto = (() => {
 
   /* ---------- Entrar y salir ---------- */
   const hoja = h => { const d = document.createElement('div'); d.className = 'fo-velo'; d.innerHTML = '<div class="fo-h">' + h + '</div>'; V.appendChild(d); return d; };
-  function abrir(){
-    if(V) return; V = document.createElement('div'); V.id = 'foV';
+  function abrir(ir){   // ir: pestaña pedida desde el manual (q, p, t, m); sin foto todavía, se abre al elegirla
+    if(V) return; pes = /^[qptm]$/.test(ir) ? ir : 'q'; V = document.createElement('div'); V.id = 'foV';
     V.innerHTML = `<style>${CSS}</style><div class="fo-top"><h2>📷 Foto</h2><button class="ibtn btn-sal4" data-salir4 title="Salir a la portada" aria-label="Salir a la portada">${icono('portada')}</button></div><div class="fo-c" id="foC"></div><div class="fo-pie" id="foP" style="display:none"></div><input type="file" id="foIn" accept="image/*,.heic,.heif" hidden>`;
     document.body.appendChild(V); requestAnimationFrame(() => V && V.classList.add('fo-si'));
     q('#foIn').onchange = async e => { const f = e.target.files[0], para = e.target.dataset.para; e.target.value = ''; if(!f) return; if(para !== 'fondo') return poner(f); const h = tapa('⏳ Abriendo la foto…'); try{ const c = aLienzo(await leer(f), 4e6, 2400); deF(); F.otra = c; F.fondo = 'foto'; }catch(err){ nota('No se ha podido abrir esa foto'); } h.remove(); if(V){ panel(); pronto(); } };
     V.addEventListener('click', clic); V.addEventListener('input', mueveBarra); V.addEventListener('change', () => { des.forEach(d => { d.clase = null; }); }); V.addEventListener('dragover', e => e.preventDefault()); V.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if(f && (!F || !des.length || confirm('¿Abrir esta foto y dejar la que tienes?'))) poner(f); });
-    tecla = e => { const h = q('.fo-velo'), escribe = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && !/range|button/.test((e.target || {}).type || ''); if(e.key === ' ' && !escribe && V._espacio){ V._espacio(e.type === 'keydown'); if(!h && F) e.preventDefault(); return; } if(e.type === 'keyup' || escribe) return; if(e.key === 'Escape'){ if(h){ if(!ocupado) h.remove(); } else if(rec){ hazlo('recNo'); } else cerrar(); } else if(!h && (e.ctrlKey || e.metaKey) && /^z$/i.test(e.key)){ e.preventDefault(); deshacer(); } else if(!h && (e.key === 'Delete' || e.key === 'Backspace') && pes === 't' && elTit()){ e.preventDefault(); hazlo('tBorra'); } }; addEventListener('keydown', tecla); addEventListener('keyup', tecla);
+    tecla = e => { const h = q('.fo-velo'), escribe = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && !/range|button/.test((e.target || {}).type || ''); if(e.key === ' ' && !escribe && V._espacio){ V._espacio(e.type === 'keydown'); if(!h && F) e.preventDefault(); return; } if(e.type === 'keyup' || escribe) return; if(e.key === 'Escape'){ if(h){ const no = h.querySelector('[data-no], [data-r=""]'); if(no) no.click(); else if(!ocupado) h.remove(); } else if(rec){ hazlo('recNo'); } else cerrar(); } else if(!h && (e.ctrlKey || e.metaKey) && /^z$/i.test(e.key)){ e.preventDefault(); deshacer(); } else if(!h && (e.key === 'Delete' || e.key === 'Backspace') && pes === 't' && elTit()){ e.preventDefault(); hazlo('tBorra'); } }; addEventListener('keydown', tecla); addEventListener('keyup', tecla);
     history.pushState({ foto:1 }, ''); pop = () => cerrar(true); addEventListener('popstate', pop);
     pintar();
   }
-  // Al salir no se pierde nada: la foto y lo que has hecho siguen aquí hasta que se cierre la app
-  function cerrar(atras){ if(!V) return; if(ocupado && ocupado.para) ocupado.para(); ocupado = null; trazo = null; dedo = null; verAntes = false; removeEventListener('keydown', tecla); removeEventListener('keyup', tecla); removeEventListener('popstate', pop); const x = V; V = null; x.remove(); if(!atras && history.state && history.state.foto) history.back(); }
-  return { abrir, cerrar, poner, hazlo, get _F(){ return F; }, _vis:vis, _O:O, _piel:retocaPiel, get abierto(){ return !!V; } };
+  // Al salir pregunta: guardarla o salir sin guardar. Al salir se vacía: la próxima vez empieza de cero. Devuelve false si se queda
+  let saliendo = null; const huella = () => cambios + '|' + JSON.stringify([F && F.sal, F && F.tit]);
+  function cerrar(atras){ if(!V) return Promise.resolve(true); if(atras) history.pushState({ foto:1 }, ''); if(saliendo) return saliendo;   // «atrás» ya ha gastado su paso: se repone por si se queda
+    return saliendo = (async () => { if(F && F.guardada !== huella()){ const r = await preguntaSalir(); if(r === 'guardar'){ if(!await guardar(true)) return false; } else if(r !== 'salir') return false; } if(V) fuera(); return true; })().finally(() => { saliendo = null; }); }
+  const preguntaSalir = () => new Promise(ok => { V.querySelectorAll('.fo-velo').forEach(x => { if(!ocupado) x.remove(); }); const h = hoja('<h3>¿Quieres guardar la foto?</h3><p>Si sales sin guardar, se pierde lo que has hecho aquí. Tu foto original no cambia.</p><button class="gb pri" data-r="guardar">💾 Guardarla</button><button class="gb" data-r="salir">Salir sin guardar</button><button class="gb" data-r="">Seguir con la foto</button>'); h.onclick = e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); h.remove(); ok(b.dataset.r); }; });
+  function fuera(){ if(ocupado && ocupado.para) ocupado.para(); ocupado = null; trazo = null; dedo = null; verAntes = false; removeEventListener('keydown', tecla); removeEventListener('keyup', tecla); removeEventListener('popstate', pop); const x = V; V = null; x.remove(); F = null; des = []; sel = null; rec = null; pes = 'q'; her = herP = 'mover'; [_cap, _tl].forEach(c => { if(c) c.width = c.height = 1; }); if(history.state && history.state.foto) history.back(); }
+  return { abrir, cerrar, poner, hazlo, leer, get _F(){ return F; }, _vis:vis, _O:O, _piel:retocaPiel, get abierto(){ return !!V; } };
 })();

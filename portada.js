@@ -37,9 +37,9 @@ async function salirAPortada(){
   if(typeof Teams !== 'undefined') Teams.R = null;
   cerrarPopMio(); cerrarHojaMio();
   if($('#trV')) Traduce.cerrar();
-  if($('#viV') && !await Video.cerrar()) return;
+  if($('#viV') && !await Video.cerrar()) return false;
   if($('#giV')) Gif.cerrar();
-  if($('#foV')) Foto.cerrar();
+  if($('#foV') && !await Foto.cerrar()) return false;
   if($('#manualV')) Manual.cerrar();
   if($('#poAnio')) AnioPO.cerrar();
   try{ if(typeof Gastos !== 'undefined' && Gastos.abierto()) await Gastos.cerrar(); }catch(e){ console.warn(e); }
@@ -727,7 +727,7 @@ const Manual = {
     portada: () => irA('portada'), anio: () => AnioPO.abrir(), teams: () => Teams.nueva(), web1: () => Webs.abrir('web1'), blocn: () => Bloc.abrirLibre(), bloc: () => Bloc.abrir(), traduce: () => Traduce.abrir(), conf: () => Ajustes.abrir(),
     tarea: () => { irA('tareas'); abrirEditor(null); }, caltab: () => { irA('cal'); Cal.elegirTableros(); }, listaop: () => { irA('listas'); Listas.opciones(); }, agnota: () => { irA('agenda'); Agenda.editor(hoyIso(), null); }, agdia: () => { irA('agenda'); Agenda.elegirDia(hoyIso()); Agenda.ponerModo('dia'); }, agbus: () => { irA('agenda'); Agenda.buscar(); },
     tinuevo: () => { irA('tickets'); Tickets.nuevo(); }, tires: () => { irA('tickets'); Tickets.buscarPdf(); }, gastos: () => { irA('tickets'); Gastos.abrir(); }, stsel: () => { irA('sitios'); Sitios.abrirLista('sel'); }, stcol: () => { irA('sitios'); Sitios.abrirLista('color'); }, sttodo: () => { irA('sitios'); Sitios.abrirLista(''); },
-    video: () => Video.abrir(), gif: x => { Gif.abrir(); if(x && Gif._F.length) Gif.hazlo('pes', { dataset:{ v:x } }); }, foto: x => { Foto.abrir(); if(x && Foto._F) Foto.hazlo('pes', x); },
+    video: () => Video.abrir(), gif: x => { Gif.abrir(); if(x && Gif._F.length) Gif.hazlo('pes', { dataset:{ v:x } }); }, foto: x => Foto.abrir(x),
     // La PlusMax o la de siempre: si no es la que tienes puesta, no se cambia sola; te lleva a donde se elige
     calc: async x => { if(x && (x === 'normal') !== (Calc.cual() === 'normal')){ Ajustes.abrir('calc'); toast(x === 'normal' ? '🧮 Ahora tienes la PlusMax. Aquí puedes elegir la de siempre' : '🧮 Para usarla, elige aquí la PlusMax', null, null, 5000); return true; }
       irA('calc'); if(x && x !== 'normal' && x !== 'plus'){ const P = await Calc.plusLista(); if(P && P.abre && document.body.dataset.vista === 'vCalc') setTimeout(() => P.abre(x), 200); } }
@@ -735,14 +735,14 @@ const Manual = {
   FORM: ['tarea', 'agnota', 'tinuevo', 'teams', 'web1', 'tires', 'agbus', 'gastos', 'bloc', 'caltab', 'listaop', 'anio', 'traduce'],   // abren una ventana donde se escribe o se pregunta: sin aviso encima
   async va(d, tema){
     const [k, ...x] = d.split(':'), resto = x.join(':'); this._volver = { parte:this.parte, tema, y:$('#manCuerpo') ? $('#manCuerpo').scrollTop : 0 }; const v = this._volver;
-    $('#toast').classList.remove('ver'); await salirAPortada(); await new Promise(r => setTimeout(r, 380));      // espera a que el botón «atrás» quede en su sitio
+    $('#toast').classList.remove('ver'); if(await salirAPortada() === false) return; await new Promise(r => setTimeout(r, 380));      // espera a que el botón «atrás» quede en su sitio
     let dicho = false;
     try{ if(k === 'conf' && resto){ const [pag, tit] = resto.split('|'), [pg, ac] = pag.split(':'); Ajustes.abrir(pg); if(ac) Ajustes.ir(pg, ac); if(tit) this.senala(tit); }
       else if(this.DEST[k]) dicho = await this.DEST[k](resto) === true; else irA(k); }catch(e){ console.warn('Manual:', e); irA('portada'); }
     if(!dicho && !this.FORM.includes(k)) toast('📖 Aquí es', 'Volver al manual', () => this.vuelve(v), 7000);
   },
   senala(t){ const busca = q => $$(q).find(x => x.textContent.includes(t)), e = busca('#ajPagina h4, #ajPagina summary') || busca('#ajPagina button, #ajPagina p'); if(!e) return; const c = /BUTTON|P/.test(e.tagName) ? e : e.closest('.aj-tarj, details') || e; setTimeout(() => { c.scrollIntoView({ block:'start', behavior:'smooth' }); c.classList.add('man-aqui'); setTimeout(() => c.classList.remove('man-aqui'), 2600); }, 120); },
-  async vuelve(v){ if(!$('#manualV')){ await salirAPortada(); await new Promise(r => setTimeout(r, 380)); await this.abrir(); } await this.verParte(v.parte); const c = $('#manCuerpo'); if(c) c.scrollTop = v.y; const el = v.tema && $(`[data-tema="${v.tema}"]`); if(el) el.classList.add('man-aqui'); },
+  async vuelve(v){ if(!$('#manualV')){ if(await salirAPortada() === false) return; await new Promise(r => setTimeout(r, 380)); await this.abrir(); } await this.verParte(v.parte); const c = $('#manCuerpo'); if(c) c.scrollTop = v.y; const el = v.tema && $(`[data-tema="${v.tema}"]`); if(el) el.classList.add('man-aqui'); },
   _paq: null, k: 1, parte: null,
   paquete(){
     if(this._paq) return this._paq;
