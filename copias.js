@@ -240,6 +240,10 @@ const Completa = {
           for(const d of JSON.parse(v)) if(!ids.has(d.id) && !Escribir.vacio(d)) mios.push(d);
           localStorage.setItem(k, JSON.stringify(mios)); continue;
         }
+        if(k === 'ph3-notitas'){   // notas de la portada: las de la copia vuelven (al juntar, solo las que faltan) y son las que valen también en la nube
+          const c0 = JSON.parse(v).l || {}, mias = modo === 'juntar' ? (JSON.parse(localStorage.getItem(k) || '{}').l || {}) : {}, ahora = Date.now(); for(const n of Object.values(c0)) if(n && typeof n === 'object') n.act = ahora;
+          localStorage.setItem(k, JSON.stringify({ uid:null, l:{ ...c0, ...mias } })); continue;
+        }
         if(modo === 'juntar' && localStorage.getItem(k) != null && !/^ph3-web[12]$/.test(k)) continue;
         if(modo === 'juntar' && /^ph3-web[12]$/.test(k)){ let ya = {}; try{ ya = JSON.parse(localStorage.getItem(k) || '{}'); }catch(e){} if(ya.url) continue; }
         localStorage.setItem(k, v);

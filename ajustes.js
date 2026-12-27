@@ -100,6 +100,7 @@ const Ajustes = {
       en:'Changes the app’s texts (buttons, menus, messages). What you write is not translated. For now the home screen, menus, Tasks and Settings are translated; the rest will follow.' }[ID];
     return this.tarjeta('🌐 Idioma de la app', '<div class="no-i18n">' + this.seg('ajIdioma', [['es','Castellano'],['ca','Català'],['en','English']], ID) + '</div>', '<span class="no-i18n">' + notaIdioma + '</span>')
       + this.tarjeta('🚪 Al abrir la app, ver…', `<div class="gen-inicio">${ops.map(([k, ic, t]) => `<button data-ini="${k}" class="${k === ini ? 'on' : ''}"><span>${icono(ic)}</span>${t}</button>`).join('')}</div>`, 'Lo primero que se ve al entrar en la app, en este aparato.')
+      + (typeof Arranque !== 'undefined' ? Arranque.tarjeta() : '')
       + this.acord('colores', '🎨', 'Colores de la portada', 'Ahora: ' + TemaSec.nombre('portada'), TemaSec.rejilla('portada') + '<p class="aj-ayuda">Solo cambia la pantalla de inicio (también con el botón 🎨 de la portada).</p>')
       + this.tarjeta('👁 Botones de la portada', `<div class="gen-po">${[...Portada.SECC.map(s => [s.k, s.ico, s.k.startsWith('web') ? Webs.nombre(s.k) : s.k === 'escribir' ? Escribir.nombre() : s.t]), ['bloc', 'bloc', 'Notas secretas']].map(([k, ic, t]) => `<label class="check" style="margin-top:0"><input type="checkbox" data-pover="${k}" ${Portada.ocultos().includes(k) ? '' : 'checked'}><span class="caja"></span><span class="gen-po-t"><i>${icono(ic)}</i>${t}</span></label>`).join('')}</div>`,
           'Quita la marca de los que no uses y desaparecerán de la portada. Vuelve a marcarlos para que salgan otra vez. Lo que tengas guardado no se borra. <b>Configuración</b> siempre se ve.')
@@ -112,6 +113,7 @@ const Ajustes = {
   e_general(cont){
     const a = App.ajustes;
     $$('[data-ini]', cont).forEach(b => b.onclick = async () => { a.inicio = b.dataset.ini; await this.guardar(); $$('[data-ini]', cont).forEach(x => x.classList.toggle('on', x === b)); toast('🚪 Al abrir: ' + b.textContent.trim()); });
+    if(typeof Arranque !== 'undefined') Arranque.enlazar();
     this.enlazarSeg('ajVoz', async v => { a.idiomaVoz = v; await this.guardar(); });
     this.enlazarSeg('ajIdioma', async v => { if(typeof I18N === 'undefined' || v === I18N.lang) return; toast({ es:'🌐 Castellano', ca:'🌐 Català', en:'🌐 English' }[v]); await I18N.poner(v); });
     $$('[data-pover]', cont).forEach(c => c.onchange = async () => {

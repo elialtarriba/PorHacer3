@@ -1,6 +1,6 @@
 /* PorHacer · app principal: tablero de columnas, tareas y editor */
 
-const VERSION = 'V20.33';
+const VERSION = 'V20.34';
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1309,6 +1309,7 @@ async function iniciar(){
   pedirPersistencia();
   Nube.iniciar();
   Calc.iniciar(); Mio.iniciar(); Grabar.iniciar(); Escribir.iniciar(); if(typeof Celdas !== 'undefined') Celdas.iniciar(); if(typeof Guardar !== 'undefined') Guardar.iniciar(); if(typeof Aparatos !== 'undefined') Aparatos.iniciar(); if(typeof VisorPdf !== 'undefined') VisorPdf.iniciar(); Agenda.iniciar(); Tickets.iniciar(); Sitios.iniciar(); Portada.iniciar(); if(typeof Webs !== 'undefined') Webs.iniciar();
+  if(typeof Notitas !== 'undefined') Notitas.iniciar(); if(typeof Arranque !== 'undefined'){ Arranque.primera(); Arranque.iniciar(); }
   let ini = App.ajustes.inicio; try{ const c = localStorage.getItem('ph3-inicio'); if(c && (!ini || ini === 'portada')) ini = c; }catch(e){}
   irA({ tablero:'tareas' }[ini] || ini || 'portada', true);
   $('#nubeEstado').onclick = () => { if(!Nube.user) Nube.pantallaEntrar(); else Nube.explicarEstado(); };
