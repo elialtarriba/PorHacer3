@@ -38,7 +38,7 @@ async function salirAPortada(){
   cerrarPopMio(); cerrarHojaMio();
   if($('#trV')) Traduce.cerrar();
   if($('#viV') && !await Video.cerrar()) return false;
-  if($('#giV')) Gif.cerrar();
+  if($('#giV') && !await Gif.cerrar()) return false;
   if($('#foV') && !await Foto.cerrar()) return false;
   if($('#manualV')) Manual.cerrar();
   if($('#poAnio')) AnioPO.cerrar();
