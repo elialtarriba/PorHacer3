@@ -1,4 +1,4 @@
-/* PorHacer3 · V20.34 · arranque.js — cómo se abre la app (módulo independiente):
+/* PorHacer3 · V21 · arranque.js — cómo se abre la app (módulo independiente):
    · En el ordenador, con la app puesta en el Dock o en la barra: la ventana se abre ocupando toda la pantalla.
      Un navegador no deja poner la pantalla completa de verdad sin un toque: por eso, si no deja agrandar la ventana, se pone con el primer clic.
    · Siempre se empieza por la portada; y si vuelves después de un buen rato, también. */
@@ -22,9 +22,10 @@ const Arranque = {
   ventana(){
     const m = this.cfg('ventana', 'grande'); if(m === 'no' || !this.esApp() || !this.esOrdenador()) return;
     if(m === 'completa'){ this._pend = true; return; }
-    try{ if(sessionStorage.getItem('ph3-ventana')) return; sessionStorage.setItem('ph3-ventana', '1'); }catch(e){}
-    const s = screen; try{ moveTo(s.availLeft || 0, s.availTop || 0); resizeTo(s.availWidth, s.availHeight); }catch(e){}
-    setTimeout(() => { if(outerWidth < s.availWidth * .92 || outerHeight < s.availHeight * .85) this._pend = true; }, 700);
+    // Safari recuerda la sesión al volver a abrir desde el Dock: por eso se mira el tamaño de la ventana cada vez, y no si ya se hizo. Al recargar no se toca
+    try{ const n = performance.getEntriesByType('navigation')[0]; if(n && n.type === 'reload') return; }catch(e){}
+    const s = screen, grande = () => outerWidth >= s.availWidth * .92 && outerHeight >= s.availHeight * .85, crece = () => { if(!grande()) try{ moveTo(s.availLeft || 0, s.availTop || 0); resizeTo(s.availWidth, s.availHeight); }catch(e){} };
+    crece(); [250, 900].forEach(t => setTimeout(crece, t)); setTimeout(() => { if(!grande()){ this._pend = true; toast('Haz un clic y se pone a pantalla completa', null, null, 5000); } }, 1600);
   },
   completa(){ const d = document, e = d.documentElement; if(d.fullscreenElement || d.webkitFullscreenElement) return; const f = e.requestFullscreen || e.webkitRequestFullscreen; if(f) try{ const p = f.call(e); if(p && p.catch) p.catch(() => {}); }catch(x){} },
   tarjeta(){
