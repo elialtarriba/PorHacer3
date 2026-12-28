@@ -41,12 +41,13 @@ const Grabar = {
         <div class="grb-cara">
           <div class="grb-fecha">📅 ${this.cuando(n.fecha)}</div>
           <input class="grb-nombre" data-nom="${n.id}" value="${esc(n.nombre || '')}" placeholder="Ponle un nombre…" maxlength="80" enterkeyhint="done">
-          <div class="grb-repro">
+          ${n.mon ? `<div class="grb-fecha" style="margin:10px 0">🎚️ Montaje sin unir · ${n.mon} pista${n.mon > 1 ? 's' : ''} · ${durTxt(n.dur) || '0:01'}</div>
+          <div class="est-barra"><button type="button" class="mini-btn" data-editar="${n.id}">🎚️ Seguir</button><button type="button" class="mini-btn" data-guardar="${n.id}">⬇ Guardar una copia…</button></div>` : `<div class="grb-repro">
             <button class="grb-play ${this.sonando && this.sonando.id === n.id && !this.sonando.a.paused ? 'on' : ''}" data-play="${n.id}" aria-label="Escuchar"></button>
             <div class="grb-barra" data-barra="${n.id}"><i style="width:${this.sonando && this.sonando.id === n.id ? (this.sonando.a.currentTime / (n.dur || 1) * 100).toFixed(1) : 0}%"></i></div>
             <span class="grb-dur">${durTxt(n.dur) || '0:01'}</span>
           </div>
-          <div class="est-barra"><button type="button" class="mini-btn" data-editar="${n.id}">✂️ Cortar</button><button type="button" class="mini-btn" data-guardar="${n.id}">⬇ Guardar ${n.fmt ? n.ext.toUpperCase() : 'MP3'}…</button></div>
+          <div class="est-barra"><button type="button" class="mini-btn" data-editar="${n.id}">✂️ Cortar</button><button type="button" class="mini-btn" data-guardar="${n.id}">⬇ Guardar ${n.fmt ? n.ext.toUpperCase() : 'MP3'}…</button></div>`}
         </div>
       </div>`).join('');
   },
@@ -128,7 +129,7 @@ const Grabar = {
     const d = new Date(n.fecha), base = (n.nombre || 'nota-de-voz').replace(/[^\w\- áéíóúñçÁÉÍÓÚÑÇ]/g, '').trim().slice(0, 50) || 'nota-de-voz';
     const nombre = base + ' ' + iso(d) + ' ' + String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0') + '.' + (n.ext || 'mp3');
     if(window.showSaveFilePicker){
-      try{const h=await showSaveFilePicker({suggestedName:nombre,types:[{description:'Audio '+(n.ext||'mp3').toUpperCase(),accept:{[n.tipo||'audio/mpeg']:['.'+(n.ext||'mp3')]}}]});const w=await h.createWritable();await w.write(n.blob);await w.close();toast('Audio guardado');return;}catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'){popAviso('No se pudo guardar',e.message);return;}}
+      try{const h=await showSaveFilePicker({suggestedName:nombre,types:[{description:(n.mon?'Montaje ':'Audio ')+(n.ext||'mp3').toUpperCase(),accept:{[n.tipo||'audio/mpeg']:['.'+(n.ext||'mp3')]}}]});const w=await h.createWritable();await w.write(n.blob);await w.close();toast('Audio guardado');return;}catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'){popAviso('No se pudo guardar',e.message);return;}}
     }
     const file = new File([n.blob], nombre, { type:n.tipo || 'audio/mpeg' });
     if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
