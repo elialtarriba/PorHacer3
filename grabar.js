@@ -46,7 +46,7 @@ const Grabar = {
             <div class="grb-barra" data-barra="${n.id}"><i style="width:${this.sonando && this.sonando.id === n.id ? (this.sonando.a.currentTime / (n.dur || 1) * 100).toFixed(1) : 0}%"></i></div>
             <span class="grb-dur">${durTxt(n.dur) || '0:01'}</span>
           </div>
-          <div class="est-barra"><button type="button" class="mini-btn" data-editar="${n.id}">✂ Recortar</button><button type="button" class="mini-btn" data-guardar="${n.id}">⬇ Guardar MP3…</button></div>
+          <div class="est-barra"><button type="button" class="mini-btn" data-editar="${n.id}">✂️ Cortar</button><button type="button" class="mini-btn" data-guardar="${n.id}">⬇ Guardar ${n.fmt ? n.ext.toUpperCase() : 'MP3'}…</button></div>
         </div>
       </div>`).join('');
   },
@@ -119,7 +119,7 @@ const Grabar = {
   },
   async guardarEnAparato(id){
     let n = this.lista.find(x => x.id === id); if(!n) return;
-    if(n.ext !== 'mp3' || n.blob.type !== 'audio/mpeg'){
+    if(!n.fmt && (n.ext !== 'mp3' || n.blob.type !== 'audio/mpeg')){   // fmt = lo ha elegido ella al guardar (mp3, m4a o wav): se deja como está
       try{toast('Convirtiendo a MP3…');const buf=await Estudio.leer(n.blob),blob=await Estudio.mp3(buf);n={...n,blob,tipo:'audio/mpeg',ext:'mp3',size:blob.size,dur:buf.duration};await this.poner(n);}
       catch(e){popAviso('No se pudo convertir',e.message);return;}
       // Un segundo toque conserva el gesto necesario para compartir en el móvil.
@@ -128,7 +128,7 @@ const Grabar = {
     const d = new Date(n.fecha), base = (n.nombre || 'nota-de-voz').replace(/[^\w\- áéíóúñçÁÉÍÓÚÑÇ]/g, '').trim().slice(0, 50) || 'nota-de-voz';
     const nombre = base + ' ' + iso(d) + ' ' + String(d.getHours()).padStart(2, '0') + 'h' + String(d.getMinutes()).padStart(2, '0') + '.' + (n.ext || 'mp3');
     if(window.showSaveFilePicker){
-      try{const h=await showSaveFilePicker({suggestedName:nombre,types:[{description:'Audio MP3',accept:{'audio/mpeg':['.mp3']}}]});const w=await h.createWritable();await w.write(n.blob);await w.close();toast('MP3 guardado');return;}catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'){popAviso('No se pudo guardar',e.message);return;}}
+      try{const h=await showSaveFilePicker({suggestedName:nombre,types:[{description:'Audio '+(n.ext||'mp3').toUpperCase(),accept:{[n.tipo||'audio/mpeg']:['.'+(n.ext||'mp3')]}}]});const w=await h.createWritable();await w.write(n.blob);await w.close();toast('Audio guardado');return;}catch(e){if(e.name==='AbortError')return;if(e.name!=='SecurityError'){popAviso('No se pudo guardar',e.message);return;}}
     }
     const file = new File([n.blob], nombre, { type:n.tipo || 'audio/mpeg' });
     if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
