@@ -1,17 +1,19 @@
 // PorHacer3 · service worker: la app funciona sin conexión
-const CACHE = 'porhacer3-v240';
+const CACHE = 'porhacer3-v244';
 const ARCHIVOS = [
-  './', './index.html', './manifest.json', './traductor.js?v=231', './video.js?v=234', './arranque.js?v=232', './notitas.js?v=231', './video-textos.js?v=231', './video-mezcla.js?v=234', './video-zona.js?v=233', './video-motor.js?v=231', './video-gif.js?v=231', './video-aac.js?v=222', './gif.js?v=231', './foto-editor.js?v=240', './foto-lienzo.js?v=239', './foto-ia.js?v=222', './foto-heic.js?v=222', './estilos.css?v=231', './estilos3.css?v=231',
+  './', './index.html', './manifest.json', './traductor.js?v=231', './sinred.js?v=243', './portadas.bin?v=1', './proyectos.js?v=244', './subtitulos.js?v=242', './escucha.js?v=1', './video.js?v=244', './arranque.js?v=232', './notitas.js?v=231', './video-textos.js?v=241', './video-mezcla.js?v=242', './video-zona.js?v=233', './video-motor.js?v=231', './video-gif.js?v=231', './video-aac.js?v=222', './gif.js?v=243', './foto-editor.js?v=244', './foto-lienzo.js?v=239', './foto-ia.js?v=222', './foto-heic.js?v=222', './estilos.css?v=231', './estilos3.css?v=231',
   './i18n.js?v=231', './iconos.js?v=231', './iconos-home.js?v=231', './mio.js?v=231', './agenda.js?v=231', './tickets.js?v=231', './gastos.js?v=231', './guardar.js?v=231', './aparatos.js?v=231', './pdfvisor.js?v=231', './sitios.js?v=231', './grabar.js?v=236', './estudio.js?v=236', './escribir.js?v=231', './celdas.js?v=231', './documentos.js?v=231', './edicion.js?v=231', './portada.js?v=231', './temas.js?v=231', './db.js?v=231', './firebase-config.js?v=231', './email-config.js?v=231', './nube.js?v=231',
   './correo.js?v=231', './audio.js?v=231', './fiesta.js?v=231', './avisos.js?v=231', './bloc.js?v=231', './listas.js?v=231', './listas.png', './lame.min.js', './html2canvas.min.js', './jspdf.min.js', './pdf6.min.js?v=192', './pdf6.worker.min.js?v=192',
   './fotos.js?v=231', './videos.js?v=231', './voz.js?v=231', './calendario.js?v=231', './ajustes.js?v=231',
-  './copias.js?v=231', './seguro.js?v=231', './app.js?v=240',
-  './zoom.js?v=231', './pipeta.js?v=231', './purify.min.js', './firebase-app-compat.js', './firebase-auth-compat.js', './firebase-firestore-compat.js', './logo.png', './calculadora.html?v=223', './calc-sonidos.js?v=1', './calculadora-plus.html?v=223', './manual.bin?v=V21.8', './logo_elibi.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
+  './copias.js?v=231', './seguro.js?v=231', './app.js?v=244',
+  './zoom.js?v=231', './pipeta.js?v=231', './purify.min.js', './firebase-app-compat.js', './firebase-auth-compat.js', './firebase-firestore-compat.js', './logo.png', './calculadora.html?v=223', './calc-sonidos.js?v=1', './calculadora-plus.html?v=223', './manual.bin?v=V22.2', './logo_elibi.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
 ];
 // V19: la librería de Firebase va dentro de la app (carpeta firebase/), así funciona sin internet desde el primer día
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => Promise.all(ARCHIVOS.map(u => c.add(u).catch(() => {})))));
+  // lo que no ha cambiado (mismo nombre y mismo ?v=) se coge de la versión anterior; lo demás se baja, con dos intentos
+  const pon = async (c, u) => { if(/\?v=/.test(u)){ const h = await caches.match(u); if(h){ await c.put(u, h); return; } } for(let i = 0; i < 2; i++){ try{ await c.add(u); return; }catch(x){ await new Promise(r => setTimeout(r, 1500)); } } const h = await caches.match(u); if(h) await c.put(u, h); };
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(ARCHIVOS.map(u => pon(c, u).catch(() => {})))));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => {
@@ -22,7 +24,7 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET') return;
   if(new URL(req.url).origin !== location.origin) return;
   if(/\.pdf$/i.test(new URL(req.url).pathname)) return;      // los PDF, directos de internet
-  if(/foto-(ia-motor|modelo-\d)\.bin$/.test(new URL(req.url).pathname)) return;   // 48 MB: los guarda foto-ia.js una sola vez, no con cada versión
+  if(/(foto-(ia-motor|modelo-\d)|escucha-modelo-\d)\.bin$/.test(new URL(req.url).pathname)) return;   // muy grandes: los guardan foto-ia.js y escucha.js una sola vez, no con cada versión
   // Archivos de la app: primero internet (versión nueva); si no hay o tarda, lo guardado
   e.respondWith(new Promise(ok => {
     let hecho = false;

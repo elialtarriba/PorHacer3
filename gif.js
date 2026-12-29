@@ -200,7 +200,7 @@ const Gif = (() => {
   const PES = [['f', '🖼', 'Fotos'], ['r', '🐇', 'Rapidez'], ['e', '✨', 'Efectos'], ['t', '🔤', 'Títulos'], ['m', '📐', 'Forma']];
   function pintar(){
     if(!V) return; const C = q('#giC'), Z = q('#giP'), con = F.length > 0; cancelAnimationFrame(raf); Z.style.display = con ? '' : 'none'; C.classList.toggle('con', con); S.forEach(i => { if(!F.some(f => f.id === i)) S.delete(i); });
-    if(!con){ C.innerHTML = `<div class="gi-vacio">${icono('gif')}<p>Elige fotos para hacer un gif, o abre un gif que ya tengas para cambiarlo: añadir o copiar fotogramas, hacerlo más rápido o más lento, ponerle luces, corazones y títulos.</p><button class="gb pri" data-gi="mas">＋ Elegir fotos o un gif</button></div>`; return; }
+    if(!con){ C.innerHTML = `<div class="gi-vacio">${icono('gif')}<p>Elige fotos para hacer un gif, o abre un gif que ya tengas para cambiarlo: añadir o copiar fotogramas, hacerlo más rápido o más lento, ponerle luces, corazones y títulos.</p><button class="gb pri" data-gi="mas">＋ Elegir fotos o un gif</button>${typeof SinRed === 'undefined' ? '' : SinRed.boton()}</div>`; return; }
     C.innerHTML = `<div class="gi-pant"><canvas id="giL"></canvas><button class="gb gi-pa" data-gi="pes" data-v="m">📐 Forma</button></div>
       <div class="gi-tr"><button class="gb" data-gi="para" id="giPl" aria-label="Ver o parar"></button><input type="range" id="giT" min="0" max="1000" step="1" aria-label="Momento del gif"><b id="giH"></b></div>
       <div class="gi-fs" id="giFs"></div>
