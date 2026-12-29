@@ -59,7 +59,7 @@ const VSubt = (() => {
     d.onclick = e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); const s = b.dataset; if('ya' in s){ if(!e.detail) pulsa(); } else if('ca' in s){ M[M.length - 1].f = api.pos() - REA; pinta(); } else if('at' in s){ const x = M.pop(); api.va(Math.max(0, x.en - 2)); api.ver(true); pinta(); } else if('no' in s) acaba(); };
   }
   // lo que ha cambiado en t (antes era t0) se copia a los demás subtítulos
-  const COPIA = 'fu ng cu col bor som tam x y g ado acol gr ex ent rap sal dif deg rel rcol bri'.split(' ');
+  const COPIA = 'fu ng cu col bor som tam x y g ado acol gr ex ent rap rapS sal dif deg rel rcol bri'.split(' ');
   function iguala(l, t, t0, conTexto){ const K = COPIA.filter(k => t[k] !== t0[k]), ft = t.ft && t.ft !== t0.ft && JSON.stringify({ ...t.ft, texto:'', rec:0, le:0 }) !== JSON.stringify({ ...(t0.ft || {}), texto:'', rec:0, le:0 }); if(!K.length && !ft) return false; l.forEach(o => { if(o === t || !o.sb) return; K.forEach(k => { o[k] = t[k]; }); if(ft && conTexto) o.ft = conTexto(t.ft, o.txt); }); return true; }
   return { CSS, oye, tira, frases, casa, parte, pide, corrige, ritmo, iguala, hecho:() => pon('ph3-subt-ya', '1') };
 })();
