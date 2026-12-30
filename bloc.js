@@ -608,15 +608,12 @@ const Bloc = {
     if(!v) return;
     const h = hs.find(x => x.id === v.id);
     if(v.pdf) return this.pdf(h, v.color, v.tit);
-    let z = $('#blocPrint'); if(!z){ z = document.createElement('div'); z.id = 'blocPrint'; document.body.appendChild(z); }
-    z.innerHTML = (v.tit ? `<h1 class="bp-tit" style="border-color:${h.tab}">${esc(h.nombre)}</h1>` : '') + `<div class="bloc-hoja">${htmlSeguro(h.html)}</div>`;
-    z.style.setProperty('--papel', v.color ? h.color : '#ffffff');
-    document.body.classList.add('imprimiendo-bloc');
-    const fin = () => { document.body.classList.remove('imprimiendo-bloc'); z.innerHTML = ''; removeEventListener('afterprint', fin); };
-    addEventListener('afterprint', fin);
-    // esperar a que se carguen las fotos antes de imprimir
-    await Promise.all([...z.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-    setTimeout(() => { window.print(); setTimeout(() => { if(!matchMedia('print').matches) fin(); }, 1500); }, 150);
+    // V24: con la vista previa de la app, como en Escribir. Antes llamaba a window.print() y en el Mac (Safari y la app del Dock) no salía nada
+    const z = document.createElement('div'); z.innerHTML = htmlSeguro(h.html);
+    // cada renglón suelto, en su bloque: así no se corta ninguno entre dos hojas
+    let li = null; [...z.childNodes].forEach(n => { const suelto = n.nodeType === 3 || (n.nodeType === 1 && /^(BR|B|I|U|S|A|EM|STRONG|SPAN|FONT|MARK|SUB|SUP)$/.test(n.tagName)); if(!suelto){ li = null; return; } if(!li){ li = document.createElement('div'); n.before(li); } const br = n.nodeName === 'BR'; li.appendChild(n); if(br) li = null; });
+    z.querySelectorAll('li,p,h1,h2,h3,h4').forEach(e => e.setAttribute('data-bloque', '')); [...z.children].forEach(e => { if(!/^(UL|OL|TABLE)$/.test(e.tagName)) e.setAttribute('data-bloque', ''); });
+    return pdfDeHtml(`<div class="bloc-pdf">${v.tit ? `<h1 class="bp-tit" style="border-color:${h.tab}">${esc(h.nombre)}</h1>` : ''}<div class="bloc-hoja">${z.innerHTML}</div></div>`, h.nombre || 'Hoja', v.color ? h.color : '#ffffff', { imprimir:true, margen:45 });
   },
   /* ---------- Guardar una hoja como PDF (A4) ---------- */
   async pdf(h, color, tit){

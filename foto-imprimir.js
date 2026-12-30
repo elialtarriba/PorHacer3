@@ -189,7 +189,7 @@ const HojaFotos = (() => {
     // ⌘V: si lo último copiado es una imagen de otro sitio, se añade; si no, se pega la foto de la hoja
     pega = e => { if(e.target && e.target.type === 'text') return; const f = [...(e.clipboardData && e.clipboardData.files || [])].filter(f => /^image\//.test(f.type)); clearTimeout(_tp); e.preventDefault(); if(f.length) anade(f); else pegar(); };
     addEventListener('keydown', tecla, true); document.addEventListener('paste', pega);
-    if(f && f.k !== clave){ clave = f.k; const era = foto_(), p = pend; mete(f.c, f.mm); if(H.length > 1){ des.push(era); pend = true; } else pend = p; } toques(q('#fhL')); new ResizeObserver(() => { if(V) encaja(true); }).observe(q('#fhZ')); panel(); encaja();
+    if(f && f.k !== clave){ clave = f.k; const era = foto_(), p = pend, M = f.mm; if(M && !H.length){ if(M[0] > 210.5 && M[0] > M[1]) O.hz = 1; else if(M[1] > 210.5) O.hz = 0; guardaO(); } mete(f.c, M); if(M && Math.max(...M) > 297.5) nota('Es más grande que un DIN A4: la he encogido para que quepa', 4500); if(H.length > 1){ des.push(era); pend = true; } else pend = p; } toques(q('#fhL')); new ResizeObserver(() => { if(V) encaja(true); }).observe(q('#fhZ')); panel(); encaja();
   }
   function cierra(){ if(!V || haciendo) return; removeEventListener('keydown', tecla, true); document.removeEventListener('paste', pega); clearTimeout(_tp); const x = V; V = null; g = null; x.remove(); }
   function vacia(){ haciendo = false; cierra(); IM.forEach(f => { f.c.width = f.c.height = f.m.width = f.m.height = 1; }); IM.clear(); H = []; des = []; sel = null; clip = null; clave = ''; pend = false; }

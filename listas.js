@@ -512,13 +512,10 @@ const Listas = {
     if(v === 'copiar'){ try{ await navigator.clipboard.writeText(txt); toast('📋 Copiada'); }catch(e){ toast('No se pudo copiar'); } }
     if(v === 'mail') location.href = 'mailto:?subject=' + encodeURIComponent(l.nombre) + '&body=' + encodeURIComponent(txt.replace(/\n/g, '\r\n'));
   },
+  // V24: con la vista previa de la app, como en Escribir. Antes llamaba a window.print() y en el Mac (Safari y la app del Dock) no salía nada
   imprimir(){
-    const l = this.lista(), p = this.ordenados(l, false), h = this.ordenados(l, true);
-    let z = $('#lsPrint'); if(!z){ z = document.createElement('div'); z.id = 'lsPrint'; document.body.appendChild(z); }
-    z.innerHTML = `<h1>${esc(l.nombre)}</h1><ul>${p.map(x => `<li><i></i>${esc(x.t)}${x.imp ? ' ⭐' : ''}</li>`).join('')}</ul>${h.length ? `<h2>Completado</h2><ul class="hechos">${h.map(x => `<li><i>✓</i>${esc(x.t)}</li>`).join('')}</ul>` : ''}`;
-    document.body.classList.add('imprimiendo-lista');
-    const fin = () => { document.body.classList.remove('imprimiendo-lista'); removeEventListener('afterprint', fin); };
-    addEventListener('afterprint', fin); setTimeout(() => { window.print(); setTimeout(() => { if(!matchMedia('print').matches) fin(); }, 1500); }, 100);
+    const l = this.lista(), p = this.ordenados(l, false), h = this.ordenados(l, true), fila = (x, si) => `<div data-bloque style="display:flex;align-items:center;gap:15px;font-size:17px;padding:9px 0;border-bottom:1px solid #e5e5e5;${si ? 'color:#888;text-decoration:line-through' : 'color:#222'}"><span style="flex:none;box-sizing:border-box;width:19px;height:19px;border:1.6px solid #777;border-radius:50%;font-size:12px;line-height:16px;text-align:center">${si ? '✓' : ''}</span><span>${esc(x.t)}${x.imp ? ' ⭐' : ''}</span></div>`;
+    return pdfDeHtml(`<div data-bloque style="font-size:29px;font-weight:900;color:#222;margin-bottom:20px;padding-bottom:10px;border-bottom:3px solid #e5201c">${esc(l.nombre)}</div>${p.map(x => fila(x)).join('')}${h.length ? `<div data-bloque style="font-size:17px;font-weight:900;color:#666;margin:26px 0 8px">Completado</div>${h.map(x => fila(x, true)).join('')}` : ''}`, l.nombre || 'Lista', '#ffffff', { imprimir:true, margen:45 });
   },
 
   /* ---------------- Arranque ---------------- */

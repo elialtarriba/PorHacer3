@@ -546,15 +546,15 @@ async function pdfDeHtml(html, nombre, papel, op){   // V20: op.alTocar(clave) �
   try{
     await Promise.all([...z.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
     // que las filas y los bloques no se corten entre dos hojas: si uno cae en el corte, pasa entero a la hoja siguiente
-    const H = Math.floor(794 * 297 / 210);
+    const H = Math.floor(794 * 297 / 210), mg = op && op.margen || 0;   // V24: op.margen = espacio arriba y abajo en cada hoja · op.imprimir = la vista previa sale con el botón de imprimir
     for(let vuelta = 0; vuelta < 400; vuelta++){
       const zr = z.getBoundingClientRect(); let movido = false;
       for(const el of z.querySelectorAll('tr:not([data-sp]), img, [data-bloque]')){
         const r = el.getBoundingClientRect(), top = r.top - zr.top, alto = r.height;
         if(alto < 4 || alto > H * 0.9 || el.closest('tr[data-sp]')) continue;
         const dentro = top % H;
-        if(dentro + alto > H - 2 && dentro > 2){
-          const falta = H - dentro + 6;
+        if(dentro + alto > H - (mg || 2) && dentro > 2){
+          const falta = H - dentro + (mg || 6);
           if(el.tagName === 'TR'){ const sp = document.createElement('tr'); sp.dataset.sp = '1'; sp.innerHTML = `<td colspan="20" style="height:${falta}px;padding:0;border:0"></td>`; el.before(sp); }
           else { el.style.marginTop = (parseFloat(getComputedStyle(el).marginTop) + falta) + 'px'; }
           movido = true; break;
@@ -580,7 +580,7 @@ async function pdfDeHtml(html, nombre, papel, op){   // V20: op.alTocar(clave) �
         if(r.height < 2 || hoja >= hojas.length) return;
         zonas.push({ k:el.dataset.toca, hoja, x:(r.left - zr.left) / zr.width * 100, y:(top - hoja * Hz) / Hz * 100, w:r.width / zr.width * 100, h:Math.min(r.height, Hz * (hoja + 1) - top) / Hz * 100 }); }); }
     $('#toast').classList.remove('ver');
-    verPdf(hojas, blob, nombre, zonas ? { zonas, alTocar:op.alTocar, pista:op.pista } : null);      // primero se ve; se guarda solo si quieres
+    verPdf(hojas, blob, nombre, zonas ? { zonas, alTocar:op.alTocar, pista:op.pista } : op && op.imprimir ? { imprimir:true } : null);      // primero se ve; se guarda solo si quieres
   }catch(e){ console.warn(e); toast('⚠️ No se pudo hacer el PDF'); }
   finally{ z.remove(); }
 }
@@ -612,7 +612,14 @@ function verPdf(hojas, blob, nombre, op){
   zona.addEventListener('pointerup', fuera); zona.addEventListener('pointercancel', fuera);
   zona.addEventListener('wheel', e => { if(!e.ctrlKey) return; e.preventDefault(); const r = zona.getBoundingClientRect(); zoom(k * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX - r.left, e.clientY - r.top); }, { passive:false });
   let ult = 0; zona.addEventListener('click', e => { const n = Date.now(); if(n - ult < 320){ const r = zona.getBoundingClientRect(); zoom(k > 1.5 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); ult = 0; } else ult = n; });
-  const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); if(!document.body.classList.contains('imprimiendo-hojas')) zonaImp.quitar(); else zonaImp.quitarLuego = true; };
+  const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); zonaImp.quitar(); };
+  // V23.1: los avisos van dentro de la vista previa (el toast quedaba tapado por detrás)
+  const aviso = (t, bt, hace) => { let a = $('.vpd-av', v); if(a) a.remove(); a = document.createElement('div'); a.className = 'vpd-av'; a.setAttribute('role', 'status'); a.style.cssText = 'flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff1c9;color:#2a2000;font-size:15px;font-weight:700;line-height:1.4'; a.innerHTML = `<span style="flex:1">${t}</span>${bt ? `<button class="vpd-b vpd-g" data-av>${bt}</button>` : ''}<button class="vpd-b" data-avx aria-label="Cerrar el aviso">✕</button>`; v.insertBefore(a, $('.vpd-pie', v)); a.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); a.remove(); if('av' in b.dataset) hace(); }); };
+  // guardar en el ordenador: si el navegador sabe preguntar dónde (Chrome, Edge), lo pregunta; Safari, Firefox y la app del Dock no dejan preguntar: va a Descargas
+  const guardaPc = async () => {
+    if(window.showSaveFilePicker){ try{ const h = await showSaveFilePicker({ suggestedName:nombre, types:[{ description:'PDF', accept:{ 'application/pdf':['.pdf'] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); aviso(`✅ Guardado: «${esc(h.name)}»`); return; }catch(err){ if(err.name === 'AbortError') return; console.warn('PDF:', err); } }
+    descargar(blob, nombre); aviso(`✅ «${esc(nombre)}» está en tu carpeta <b>Descargas</b>.<br><small>Para elegir tú la carpeta: pulsa «Imprimir» y, en la ventana que sale, <b>PDF › Guardar como PDF</b>.</small>`);
+  };
   const tecla = e => { if(e.key === 'Escape') cerrarV(); };
   document.addEventListener('keydown', tecla);
   v.addEventListener('click', async e => { const tz = e.target.closest('.vpd-toca'); if(tz && op && op.alTocar){ op.alTocar(tz.dataset.toca); return; }
@@ -626,40 +633,38 @@ function verPdf(hojas, blob, nombre, op){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(ios && navigator.canShare && navigator.canShare({ files:[file] })){
         toast('🖨 En la hoja que sale, baja y toca «Imprimir»', null, null, 5000);
-        try{ await navigator.share({ files:[file] }); }catch(err){ if(err.name !== 'AbortError') zonaImp.imprimir(); }
-      } else zonaImp.imprimir();
+        try{ await navigator.share({ files:[file] }); }catch(err){ if(err.name !== 'AbortError') aviso('No se ha podido abrir la hoja de Compartir. Pulsa «📤» para guardar el PDF y ábrelo para imprimirlo.'); }
+      } else if(!await zonaImp.imprimir() && v.isConnected) aviso('¿No ha salido la ventana de imprimir? Guarda el PDF, ábrelo con <b>Vista Previa</b> y pulsa <b>Archivo › Imprimir</b>.', '📤 Guardar el PDF', guardaPc);
     }
     else if('g' in b.dataset){
       const file = new File([blob], nombre, { type:'application/pdf' });
       if(matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files:[file] })){
-        try{ await navigator.share({ files:[file] }); toast('📄 PDF «' + nombre + '» listo'); }catch(err){ if(err.name !== 'AbortError') descargar(blob, nombre); }
-      } else { descargar(blob, nombre); toast('📄 PDF «' + nombre + '» guardado'); }
+        try{ await navigator.share({ files:[file] }); toast('📄 PDF «' + nombre + '» listo'); }catch(err){ if(err.name !== 'AbortError') guardaPc(); }
+      } else guardaPc();
     } });
 }
 /* V20.20 · Imprimir unas hojas (imágenes A4) desde la MISMA ventana de la app.
    Antes se imprimía desde un marco escondido y, en el iPhone con la app en la pantalla de inicio, no salía nada.
    Ahora las hojas se preparan al abrir la vista previa y, al tocar «🖨 Imprimir», se llama a imprimir al momento
    (el iPhone, el iPad y el ordenador sacan su ventana de imprimir, donde se elige la impresora). */
+/* V23.1 · En el ordenador se manda desde un marco aparte, preparado de antemano. Safari (y la app puesta en el Dock del Mac) no imprime una página mientras tenga algo bajando,
+   y la conexión con la nube está siempre abierta: window.print() se quedaba esperando para siempre, sin decir nada. El marco no tiene conexiones, así que imprime.
+   Por si algún navegador imprime la página en vez del marco, la página también lleva la hoja (#zonaImprimir) mientras la vista previa está abierta: en papel no puede salir otra cosa. */
 function prepararImpresion(hojas, nombre, horizontal){
-  let z = document.getElementById('zonaImprimir');
-  if(!z){ z = document.createElement('div'); z.id = 'zonaImprimir'; z.setAttribute('aria-hidden', 'true'); document.body.appendChild(z); }
-  z.innerHTML = hojas.map(h => `<img src="${h}" alt="">`).join('');
-  const hz = horizontal != null ? !!horizontal : false;
-  let st = document.getElementById('zonaImprimirPag'); if(!st){ st = document.createElement('style'); st.id = 'zonaImprimirPag'; document.head.appendChild(st); }
-  st.textContent = `@media print{@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}#zonaImprimir img{width:${hz ? '297mm' : '210mm'};height:${hz ? '210mm' : '297mm'}}}`;
-  const o = {
-    quitarLuego:false,
-    quitar(){ if(z.isConnected){ z.innerHTML = ''; } },
-    imprimir(){
-      const titulo = document.title; try{ document.title = nombre ? String(nombre).replace(/\.pdf$/i, '') : titulo; }catch(e){}
-      document.body.classList.add('imprimiendo-hojas');
-      const fin = () => { removeEventListener('afterprint', fin); document.body.classList.remove('imprimiendo-hojas'); document.title = titulo; if(o.quitarLuego) o.quitar(); };
-      addEventListener('afterprint', fin);
-      try{ window.print(); }catch(e){ fin(); toast('⚠️ No se ha podido imprimir: usa «📤 PDF» y luego Imprimir desde el PDF'); return; }
-      setTimeout(() => { if(!matchMedia('print').matches) fin(); }, 1500);
-    }
+  const hz = !!horizontal, tit = String(nombre || 'PorHacer3').replace(/\.pdf$/i, ''), f = document.createElement('iframe'); f.id = 'marcoImprimir'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'; document.body.appendChild(f);
+  const d = f.contentDocument, w = hz ? '297mm' : '210mm', h = hz ? '209.7mm' : '296.7mm'; d.open();   // un pelo menos que el papel, sin cambiar la escala: con la medida justa, Safari añadía otra hoja en blanco
+  d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(tit)}</title><style>@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;width:${w};height:${h};object-fit:cover;object-position:0 0;break-after:page;page-break-after:always}img:last-child{break-after:auto;page-break-after:auto}</style></head><body>${hojas.map(x => `<img src="${x}" alt="">`).join('')}</body></html>`); d.close();
+  const listo = Promise.all([...d.images].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; }))); let usado = false, ya = false; listo.then(() => { ya = true; });
+  let z = document.getElementById('zonaImprimir'); if(!z){ z = document.createElement('div'); z.id = 'zonaImprimir'; z.setAttribute('aria-hidden', 'true'); document.body.appendChild(z); } z.innerHTML = hojas.map(x => `<img src="${x}" alt="">`).join('');
+  let st = document.getElementById('zonaImprimirPag'); if(!st){ st = document.createElement('style'); st.id = 'zonaImprimirPag'; document.head.appendChild(st); } st.textContent = `@media print{@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}#zonaImprimir img{width:${w};height:${h};object-fit:cover;object-position:0 0}}`; document.body.classList.add('imprimiendo-hojas');
+  return {
+    // devuelve true si es seguro que se ha abierto la ventana de imprimir (Safari no siempre lo dice)
+    async imprimir(){
+      if(!ya) await listo; const v = f.contentWindow; if(!v) return false; usado = true; let abre = false; const si = () => { abre = true; }; v.addEventListener('beforeprint', si); addEventListener('beforeprint', si); const t = document.title, t0 = performance.now(); document.title = tit;
+      try{ v.focus(); v.print(); }catch(e){ console.warn('Imprimir:', e); } f.blur(); window.focus(); if(performance.now() - t0 > 500) abre = true; for(let n = 0; n < 20 && !abre; n++) await new Promise(ok => setTimeout(ok, 100)); document.title = t; v.removeEventListener('beforeprint', si); removeEventListener('beforeprint', si); return abre;
+    },
+    quitar(){ f.id = ''; z.innerHTML = ''; st.textContent = ''; document.body.classList.remove('imprimiendo-hojas'); if(usado) setTimeout(() => f.remove(), 120000); else f.remove(); }   // si se está imprimiendo, no se quita todavía
   };
-  return o;
 }
 // Imprimir unas hojas (imágenes A4): una por página
 function imprimirHojas(hojas, nombre, horizontal){
