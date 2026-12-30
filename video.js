@@ -318,13 +318,33 @@ const Video = (() => {
     V.addEventListener('pointerdown', e => { noL(); hecho = false; const f = !e.button && e.isPrimary && fila(e); if(!f) return; lx = e.clientX; ly = e.clientY; const i = +f.dataset.i; ll = setTimeout(() => { hecho = true; menuTrozo(i); }, 480); });
     V.addEventListener('pointermove', e => { if(Math.abs(e.clientX - lx) > 8 || Math.abs(e.clientY - ly) > 8) noL(); }); ['pointerup', 'pointercancel'].forEach(k => V.addEventListener(k, () => { noL(); if(hecho){ hecho = false; largoT = performance.now(); } })); V.addEventListener('contextmenu', e => { if(fila(e)) e.preventDefault(); });
     V.addEventListener('dragover', e => e.preventDefault()); V.addEventListener('drop', e => { e.preventDefault(); const fs = [...e.dataTransfer.files], au = fs.filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|wav|aac|ogg|flac)$/i.test(f.name)); if(au.length && act()) ponerAudio(au); poner(fs.filter(f => !au.includes(f))); });
-    tecla = e => { if(FO() && Foto.abierto) return; if(/INPUT|TEXTAREA/.test((e.target || {}).tagName || '') && e.target.type !== 'range') return; const h = q('.vi-velo'); if(e.key === 'Escape'){ if(h){ if(!trabajo) h.remove(); } else cerrar(); } else if(!h && act()){ if((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key)){ e.preventDefault(); if(!recG && !txG && !P.arr) vuelve(act(), e.shiftKey || /y/i.test(e.key)); return; } if((e.key === 'Delete' || e.key === 'Backspace') && pista === 't' && act().tx[act().txs]){ e.preventDefault(); clicTx('txquita', null, act(), act().txs); return; } if((e.key === 'Delete' || e.key === 'Backspace') && (pista === 'c' || pista === 'e')){ const v = act(), l = pista === 'c' ? 'ca' : 'ef', z = v[l][v[l + 's']]; if(z){ e.preventDefault(); quitaDe(v, l, z); return; } } if(e.key === ' '){ e.preventDefault(); if(document.activeElement && V.contains(document.activeElement)) document.activeElement.blur(); play(); } if(e.key === 'ArrowLeft') ir(act().pos - (e.shiftKey ? 1 : .1)); if(e.key === 'ArrowRight') ir(act().pos + (e.shiftKey ? 1 : .1)); } };
+    tecla = e => { if(FO() && Foto.abierto) return; if(/INPUT|TEXTAREA/.test((e.target || {}).tagName || '') && e.target.type !== 'range') return; const h = q('.vi-velo'); if(e.key === 'Escape'){ if(h){ if(h.id === 'viSal') h.querySelector('[data-r=""]').click(); else if(!trabajo) h.remove(); } else cerrar(); } else if(!h && act()){ if((e.metaKey || e.ctrlKey) && !e.altKey && /^[zy]$/i.test(e.key)){ e.preventDefault(); if(!recG && !txG && !P.arr) vuelve(act(), e.shiftKey || /y/i.test(e.key)); return; } if((e.key === 'Delete' || e.key === 'Backspace') && pista === 't' && act().tx[act().txs]){ e.preventDefault(); clicTx('txquita', null, act(), act().txs); return; } if((e.key === 'Delete' || e.key === 'Backspace') && (pista === 'c' || pista === 'e')){ const v = act(), l = pista === 'c' ? 'ca' : 'ef', z = v[l][v[l + 's']]; if(z){ e.preventDefault(); quitaDe(v, l, z); return; } } if(e.key === ' '){ e.preventDefault(); if(document.activeElement && V.contains(document.activeElement)) document.activeElement.blur(); play(); } if(e.key === 'ArrowLeft') ir(act().pos - (e.shiftKey ? 1 : .1)); if(e.key === 'ArrowRight') ir(act().pos + (e.shiftKey ? 1 : .1)); } };
     addEventListener('keydown', tecla); addEventListener('resize', alCambiar);
     if(TX) TX.preparar().then(() => { if(V && act()) pintaTx(); }); history.pushState({ video:1 }, ''); pop = () => { if(FO() && Foto.abierto){ history.pushState({ video:1 }, ''); Foto.cerrar(); return; } if(trabajo){ history.pushState({ video:1 }, ''); return; } cerrar(true); }; addEventListener('popstate', pop);
     pintar();
   }
-  // Al salir no se pierde nada: los vídeos y sus cortes siguen aquí hasta que se cierre la app
-  async function cerrar(atras){
+  /* ---------- Al salir (V24.1) ----------
+     Pregunta por cada vídeo con cambios sin guardar: guardarlo, guardar el .eliV, dejarlo aquí (sigue hasta que se cierre la app), descartarlo o volver.
+     v._ok = huella de lo último guardado (o de recién abierto) · v._dej = huella de cuando se eligió «dejarlo aquí», para no volver a preguntar si no ha cambiado nada */
+  const NOH = 'pos sel sos mus txs cas efs oc rz z off fw fh'.split(' ');   // cosas de la pantalla, no del vídeo
+  const huella = v => { try{ const d = aDatos(v, usados(v), []); NOH.forEach(k => { delete d[k]; }); return JSON.stringify(d, (k, x) => x && ArrayBuffer.isView(x) ? 'b' + x.length : x); }catch(e){ console.warn('Video:', e); return 'x' + v.des.length; } };
+  const alDia = v => { v._ok = huella(v); if(trasG && trasG.v === v){ const t = trasG; trasG = null; t.ok(true); } }, sinGuardar = () => L.filter(v => { const h = huella(v); return h !== v._ok && h !== v._dej; });
+  let saliendo = null, trasG = null;   // trasG = se está guardando para salir después
+  // abre la ventana de guardar y espera: true = guardado; false = se ha cerrado sin guardar
+  const guardaYsigue = (v, eli) => new Promise(ok => { let vacio = 0; const t = setInterval(() => { if(!V || (!trabajo && !q('.vi-velo'))) vacio++; else vacio = 0; if(vacio > 3 && trasG){ trasG = null; fin(false); } }, 250), fin = r => { clearInterval(t); ok(r); }; trasG = { v, ok:fin }; if(eli) guardaEli(v); else guardar(v); });
+  const preguntaSalir = v => new Promise(ok => { V.querySelectorAll('.vi-velo').forEach(x => x.remove()); const d = hoja(`<h3>¿Qué hago con este vídeo?</h3><p>«${e_(v.nomP || v.nom)}» tiene cambios sin guardar. El vídeo original no cambia.</p><button class="vb pri" data-r="guardar">💾 Guardar el vídeo</button>${PR() ? '<button class="vb" data-r="eli">🗂 Guardar el .eliV, para seguir otro día</button>' : ''}<button class="vb" data-r="dejar">⏸ Salir y dejarlo aquí</button><p style="font-size:13.5px;margin-top:-5px">Lo encuentras igual al volver a entrar, pero se pierde si cierras la app o se actualiza.</p><button class="vb" data-r="quitar">🗑 Descartarlo y salir</button><button class="vb" data-r="">↩︎ Volver al vídeo</button>`); d.id = 'viSal'; d.onclick = e => { const b = e.target.closest('button'); e.stopPropagation(); if(!b) return; d.remove(); ok(b.dataset.r); }; });
+  const descarta = v => { [v, ...v.ins].forEach(s => { suelta1(s); if(s.url) URL.revokeObjectURL(s.url); }); L.splice(L.indexOf(v), 1); n = Math.max(0, Math.min(n, L.length - 1)); };
+  function cerrar(atras){
+    if(!V) return Promise.resolve(true); if(saliendo){ if(atras) history.pushState({ video:1 }, ''); return saliendo; }
+    if(!trabajo && !sinGuardar().length) return fuera(atras); if(atras) history.pushState({ video:1 }, '');   // «atrás» ya ha gastado su paso: se repone por si se queda
+    return saliendo = (async () => {
+      if(trabajo){ const s = await pregunta('¿Parar y salir?', 'Todavía se está preparando el vídeo. Si paras, tendrás que volver a guardarlo.', 'Parar', 'Seguir'); if(!s) return false; if(trabajo) trabajo.parar = true; for(let i = 0; i < 60 && trabajo; i++) await new Promise(r => setTimeout(r, 100)); }
+      for(let v; V && (v = sinGuardar()[0]);){ para(); if(act() !== v){ sueltaEl(); n = L.indexOf(v); pintar(); } const r = await preguntaSalir(v); if(!V) return true;
+        if(r === 'guardar' || r === 'eli'){ if(!await guardaYsigue(v, r === 'eli')) return false; } else if(r === 'dejar') sinGuardar().forEach(x => { x._dej = huella(x); }); else if(r === 'quitar'){ descarta(v); if(L.length) pintar(); } else return false; }
+      return V ? fuera() : true;
+    })().finally(() => { saliendo = null; });
+  }
+  async function fuera(atras){
     if(!V) return true;
     if(trabajo){ const s = await pregunta('¿Salir y parar?', 'Todavía se está preparando el vídeo. Si sales ahora, tendrás que volver a guardarlo.', 'Parar y salir'); if(!s) return false; if(trabajo) trabajo.parar = true; }
     para(); cancelAnimationFrame(raf); removeEventListener('keydown', tecla); removeEventListener('popstate', pop); removeEventListener('resize', alCambiar); if(vigia){ vigia.disconnect(); vigia = null; }
@@ -351,7 +371,7 @@ const Video = (() => {
       const url = URL.createObjectURL(f), dur = await mide(url);
       if(!V) return;
       if(!dur){ URL.revokeObjectURL(url); await aviso('No se puede abrir', '«' + e_(f.name) + '» está en un formato que este navegador no sabe leer.'); if(!V) return; continue; }
-      const v = Object.assign(origen(f, url, dur), { pos:0, ins:[], sel:0, so:[{ a:0, b:dur, v:1 }], sos:0, mu:[], mus:-1, tx:[], txs:-1, ca:[], cas:-1, ef:[], efs:-1, oc:{}, des:[], z:1, off:0 }); v.tr = [{ s:v, a:0, b:dur, ll:false }]; coloca(v); L.push(v); n = L.length - 1; pista = 'v';
+      const v = Object.assign(origen(f, url, dur), { pos:0, ins:[], sel:0, so:[{ a:0, b:dur, v:1 }], sos:0, mu:[], mus:-1, tx:[], txs:-1, ca:[], cas:-1, ef:[], efs:-1, oc:{}, des:[], z:1, off:0 }); v.tr = [{ s:v, a:0, b:dur, ll:false }]; coloca(v); v._ok = huella(v); L.push(v); n = L.length - 1; pista = 'v';
     }
     pintar();
   }
@@ -1180,7 +1200,7 @@ const Video = (() => {
     if(trabajo) return; para(); nom = PR().limpio(nom || v.nomP || v.nom) || 'Video'; const h = hoja('<h3>⏳ Preparando el .eliV…</h3>'); trabajo = {}; let b = null; try{ b = PR().empaqueta(await reune(v, nom)); }catch(e){ console.warn('Video, .eliV:', e); } trabajo = null; h.remove(); if(!V) return;
     if(!b){ await aviso('No se ha podido preparar', 'Prueba otra vez. Si sigue pasando, cierra otras apps: puede faltar memoria.'); return; } Video._ultimo = { blob:b, nom:nom + '.eliV' };
     const d = hoja(`<h3>🗂 Tu .eliV está listo</h3><b>Nombre</b><input value="${e_(nom)}" maxlength="80" autocomplete="off"><p>Ocupa <b>${mb(b.size)}</b>, porque lleva dentro los vídeos, las fotos y la música que has usado. Con él sigues editando otro día o en otro aparato: ábrelo desde Vídeo.</p>${b.size > 7e8 ? '<p style="font-size:14px">Es muy grande: en el móvil puede no dejarte guardarlo. Mejor en el ordenador.</p>' : ''}${movil() ? '<p style="font-size:14px">Al pulsar Guardar, elige «Guardar en Archivos».</p>' : ''}<div class="vi-dos"><button class="vb" data-no>Cerrar</button><button class="vb pri" data-ok>💾 Guardar</button></div>`);
-    d.onclick = e => { const x = e.target.closest('button'); if(!x) return; e.stopPropagation(); if('no' in x.dataset){ d.remove(); return; } const y = PR().limpio(d.querySelector('input').value) || nom; v.nomP = y; PR().guardaArchivo(b, y + '.eliV').then(si => { if(si) d.remove(); }); };
+    d.onclick = e => { const x = e.target.closest('button'); if(!x) return; e.stopPropagation(); if('no' in x.dataset){ d.remove(); return; } const y = PR().limpio(d.querySelector('input').value) || nom; v.nomP = y; PR().guardaArchivo(b, y + '.eliV').then(si => { if(si){ d.remove(); alDia(v); } }); };
   }
   // x = un archivo .eliV, o el número de uno de los que quedan en el navegador
   async function abrePro(x){
@@ -1188,7 +1208,7 @@ const Video = (() => {
     try{ const { ficha, datos, arch } = id ? await PR().leer(id) : await PR().desempaqueta(x, 'video'), S = [], B = [], c = sonidoListo();
       for(const [i, o] of datos.F.entries()){ const b = arch['v' + i]; if(o.hueco) S.push(Object.assign(hueco(), { nom:o.nom })); else if(o.vacio) S.push(vacio()); else if(o.foto){ if(!b) throw new Error('falta'); const s = await leeFoto(new File([b], (o.nom || 'Foto') + '.jpg', { type:b.type })); s.nom = o.nom; IMG.set(s.img, b); S.push(s); } else { if(!b) throw new Error('falta'); const s = origen(b.name ? b : new File([b], o.nom + '.' + (o.ext || 'mp4'), { type:b.type }), URL.createObjectURL(b), o.dur); s.nom = limpiaN(o.nom); s.ext = o.ext; s.onda = o.onda; if(o.par) s.par = true; S.push(s); } }
       for(let i = 0; i < datos.nB; i++){ const a = arch['a' + i], b = await c.decodeAudioData(await a.arrayBuffer()); AUD.set(b, a); B.push(b); }
-      const v = S[0]; Object.assign(v, { ins:S.slice(1), des:[], oc:{}, z:1, off:0 }, deDatos(datos.d, S, B)); CAMPOS.forEach(k => { if(v[k] === undefined) delete v[k]; }); v._pid = id; v.nomP = ficha.nom && limpiaN(ficha.nom); grN = Math.max(grN, 0, ...v.ca.map(x => +x.gr || 0)); if(v.tx.some(t => t.ft) && FO()) await Foto.letras(); if(!V){ trabajo = null; return; } coloca(v); L.push(v); n = L.length - 1; pista = v.tx.length ? 't' : 'v'; }
+      const v = S[0]; Object.assign(v, { ins:S.slice(1), des:[], oc:{}, z:1, off:0 }, deDatos(datos.d, S, B)); CAMPOS.forEach(k => { if(v[k] === undefined) delete v[k]; }); v._pid = id; v.nomP = ficha.nom && limpiaN(ficha.nom); grN = Math.max(grN, 0, ...v.ca.map(x => +x.gr || 0)); if(v.tx.some(t => t.ft) && FO()) await Foto.letras(); if(!V){ trabajo = null; return; } coloca(v); v._ok = huella(v); L.push(v); n = L.length - 1; pista = v.tx.length ? 't' : 'v'; }
     catch(e){ trabajo = null; h.remove(); console.warn('Video, abrir guardado:', e); if(V) await aviso('No se puede abrir', e && e.claro || (id ? 'Falta alguno de sus archivos en este aparato.' : 'Este aparato no sabe leer alguno de los vídeos o audios que lleva, o el archivo no está entero.')); return; }
     trabajo = null; h.remove(); if(V) pintar();
   }
@@ -1263,7 +1283,7 @@ const Video = (() => {
     const url = URL.createObjectURL(r.blob), nom = o.n + '.' + (o.f === I.nf && v.ext && !(o.f === 'mov' && !/^(mov|qt)$/i.test(v.ext)) && !(o.f === 'mp4' && !/^(mp4|m4v)$/i.test(v.ext)) ? v.ext.toLowerCase() : o.f);
     const h = hoja(`<h3>✅ Vídeo listo</h3><video src="${url}#t=0.001" controls playsinline></video><p>«${e_(nom)}» · ${T(r.dur, 1)}<br>${r.w} × ${r.h} · ocupa <b>${mb(r.blob.size)}</b>${r.copia ? '<br>Sin volver a grabar la imagen: misma calidad.' : ''}</p>${movil() ? '<p style="font-size:14px">Al pulsar Guardar, elige «Guardar vídeo» (va a Fotos) o «Guardar en Archivos».</p>' : ''}${PR() ? '<p style="font-size:14px">¿Querrás cambiar los cortes, los textos o la música otro día? Guarda también el .eliV.</p><button class="vb" data-pro>🗂 Guardar también el .eliV</button>' : ''}<div class="vi-dos"><button class="vb" data-no>Cerrar</button><button class="vb pri" data-ok>💾 Guardar</button></div>`);
     Video._ultimo = { blob:r.blob, nom, dur:r.dur, copia:r.copia, w:r.w, h:r.h };
-    h.onclick = e => { const b = e.target.closest('button'); if(!b) return; if('ok' in b.dataset){ sacar(r.blob, nom); } else if('pro' in b.dataset){ e.stopPropagation(); guardaEli(v, o.n); } else { h.remove(); URL.revokeObjectURL(url); } };
+    h.onclick = e => { const b = e.target.closest('button'); if(!b) return; if('ok' in b.dataset){ sacar(r.blob, nom).then(si => { if(!si) return; const sale = trasG && trasG.v === v; alDia(v); if(sale){ h.remove(); URL.revokeObjectURL(url); } }); } else if('pro' in b.dataset){ e.stopPropagation(); guardaEli(v, o.n); } else { h.remove(); URL.revokeObjectURL(url); } };
   }
   /* ---------- Hacer un gif: se repite sin parar y no lleva sonido ---------- */
   const GT = { p:['Pequeño', 320], m:['Mediano', 480], g:['Grande', 640] }, GM = { n:['Normal', 10], s:['Suave', 16] }, GMAX = 60;
@@ -1295,10 +1315,12 @@ const Video = (() => {
     const u = URL.createObjectURL(blob), h = hoja(`<h3>✅ Gif listo</h3><img class="vi-gif" src="${u}" alt="Tu gif"><p>«${e_(o.n)}» · ${o.W} × ${o.H} · ${T(v.tot, 1)} · ${mb(blob.size)}</p>${blob.size > 15e6 ? '<p style="font-size:14px">Pesa bastante. Si no te deja enviarlo, hazlo más pequeño o más corto.</p>' : ''}${movil() ? '<p style="font-size:14px">Al pulsar Guardar, elige «Guardar imagen» (va a Fotos), «Guardar en Archivos» o envíalo.</p>' : ''}<div class="vi-dos"><button class="vb" data-no>Cerrar</button><button class="vb pri" data-ok>💾 Guardar</button></div>`);
     h.onclick = e => { const b = e.target.closest('button'); if(!b) return; if('ok' in b.dataset) sacar(blob, o.n); else { h.remove(); URL.revokeObjectURL(u); } };
   }
-  function sacar(blob, nom){
+  async function sacar(blob, nom){   // true = guardado
+    // en el ordenador, si el navegador sabe preguntar dónde guardarlo (Chrome, Edge), lo pregunta
+    if(!movil() && window.showSaveFilePicker){ try{ const x = '.' + nom.split('.').pop(), h = await showSaveFilePicker({ suggestedName:nom, types:[{ description:x, accept:{ [/^[\w-]+\/[\w.+-]+$/.test(blob.type) ? blob.type : 'application/octet-stream']:[x] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); toast('💾 «' + h.name + '» guardado', null, null, 4000); return true; }catch(e){ if(e && e.name === 'AbortError') return false; console.warn('Video:', e); } }
     const baja = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('💾 «' + nom + '» guardado (mira en Descargas)', null, null, 4000); };
-    if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ navigator.share({ files:[f] }).catch(e => { if(e && e.name !== 'AbortError') baja(); }); return; } }
-    baja();
+    if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ try{ await navigator.share({ files:[f] }); return true; }catch(e){ if(e && e.name === 'AbortError') return false; } } }
+    baja(); return true;
   }
 
   /* ---------- El corte ---------- */
