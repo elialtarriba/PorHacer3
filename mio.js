@@ -589,13 +589,13 @@ async function pdfDeHtml(html, nombre, papel, op){   // V20: op.alTocar(clave) �
 function verPdf(hojas, blob, nombre, op){
   const v = document.createElement('div'); v.className = 'vpd' + (op && op.imprimir ? ' vpd-impr' : '');
   v.innerHTML = (op && op.imprimir
-    ? `<div class="vpd-top"><button class="vpd-b vpd-cancel" data-x>✕ Cancelar</button><b>A4</b><button class="vpd-b" data-g aria-label="Guardar en PDF">📤 PDF</button><button class="vpd-b vpd-g vpd-print" data-imp>🖨 Imprimir</button></div>`
+    ? `<div class="vpd-top"><button class="vpd-b vpd-cancel" data-x>✕ Cancelar</button><b>${op.papel != null ? op.papel : 'A4'}</b><button class="vpd-b" data-g aria-label="Guardar en PDF">📤 PDF</button><button class="vpd-b vpd-g vpd-print" data-imp>🖨 Imprimir</button></div>`
     : `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>`)
     + `
     <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => op && op.zonas ? `<div class="vpd-hoja"><img src="${h}" alt="Hoja ${i + 1}" draggable="false">${op.zonas.filter(z => z.hoja === i).map(z => `<button class="vpd-toca" data-toca="${esc(z.k)}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%" aria-label="Ver"></button>`).join('')}</div>` : `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
     <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir ? 'Así saldrá en el papel. Toca «🖨 Imprimir» y elige la impresora' : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
   document.body.appendChild(v);
-  const zonaImp = prepararImpresion(hojas, nombre, op && op.horizontal);   // V20.20: listo para imprimir al momento
+  const zonaImp = prepararImpresion(hojas, nombre, op && op.horizontal, op && op.medida);   // V20.20: listo para imprimir al momento
   const zona = $('.vpd-zona', v), hs = $('.vpd-hojas', v); let k = 1;
   // ampliar cambiando el ancho de las hojas: así se mueve con el dedo de forma normal (arriba, abajo y a los lados)
   const zoom = (nk, fx, fy) => {
@@ -650,13 +650,13 @@ function verPdf(hojas, blob, nombre, op){
 /* V23.1 · En el ordenador se manda desde un marco aparte, preparado de antemano. Safari (y la app puesta en el Dock del Mac) no imprime una página mientras tenga algo bajando,
    y la conexión con la nube está siempre abierta: window.print() se quedaba esperando para siempre, sin decir nada. El marco no tiene conexiones, así que imprime.
    Por si algún navegador imprime la página en vez del marco, la página también lleva la hoja (#zonaImprimir) mientras la vista previa está abierta: en papel no puede salir otra cosa. */
-function prepararImpresion(hojas, nombre, horizontal){
-  const hz = !!horizontal, tit = String(nombre || 'PorHacer3').replace(/\.pdf$/i, ''), f = document.createElement('iframe'); f.id = 'marcoImprimir'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'; document.body.appendChild(f);
-  const d = f.contentDocument, w = hz ? '297mm' : '210mm', h = hz ? '209.7mm' : '296.7mm'; d.open();   // un pelo menos que el papel, sin cambiar la escala: con la medida justa, Safari añadía otra hoja en blanco
-  d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(tit)}</title><style>@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;width:${w};height:${h};object-fit:cover;object-position:0 0;break-after:page;page-break-after:always}img:last-child{break-after:auto;page-break-after:auto}</style></head><body>${hojas.map(x => `<img src="${x}" alt="">`).join('')}</body></html>`); d.close();
+function prepararImpresion(hojas, nombre, horizontal, medida){   // medida = [ancho, alto] del papel en vertical, en mm. Sin ella, DIN A4
+  const hz = !!horizontal, [PA, PH] = medida || [210, 297], pg = medida ? `${hz ? PH : PA}mm ${hz ? PA : PH}mm` : `A4 ${hz ? 'landscape' : 'portrait'}`, tit = String(nombre || 'PorHacer3').replace(/\.pdf$/i, ''), f = document.createElement('iframe'); f.id = 'marcoImprimir'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'; document.body.appendChild(f);
+  const d = f.contentDocument, w = (hz ? PH : PA) + 'mm', h = ((hz ? PA : PH) - .3).toFixed(1) + 'mm'; d.open();   // un pelo menos que el papel, sin cambiar la escala: con la medida justa, Safari añadía otra hoja en blanco
+  d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(tit)}</title><style>@page{size:${pg};margin:0}html,body{margin:0;padding:0;background:#fff}img{display:block;width:${w};height:${h};object-fit:cover;object-position:0 0;break-after:page;page-break-after:always}img:last-child{break-after:auto;page-break-after:auto}</style></head><body>${hojas.map(x => `<img src="${x}" alt="">`).join('')}</body></html>`); d.close();
   const listo = Promise.all([...d.images].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok; }))); let usado = false, ya = false; listo.then(() => { ya = true; });
   let z = document.getElementById('zonaImprimir'); if(!z){ z = document.createElement('div'); z.id = 'zonaImprimir'; z.setAttribute('aria-hidden', 'true'); document.body.appendChild(z); } z.innerHTML = hojas.map(x => `<img src="${x}" alt="">`).join('');
-  let st = document.getElementById('zonaImprimirPag'); if(!st){ st = document.createElement('style'); st.id = 'zonaImprimirPag'; document.head.appendChild(st); } st.textContent = `@media print{@page{size:A4 ${hz ? 'landscape' : 'portrait'};margin:0}#zonaImprimir img{width:${w};height:${h};object-fit:cover;object-position:0 0}}`; document.body.classList.add('imprimiendo-hojas');
+  let st = document.getElementById('zonaImprimirPag'); if(!st){ st = document.createElement('style'); st.id = 'zonaImprimirPag'; document.head.appendChild(st); } st.textContent = `@media print{@page{size:${pg};margin:0}#zonaImprimir img{width:${w};height:${h};object-fit:cover;object-position:0 0}}`; document.body.classList.add('imprimiendo-hojas');
   return {
     // devuelve true si es seguro que se ha abierto la ventana de imprimir (Safari no siempre lo dice)
     async imprimir(){

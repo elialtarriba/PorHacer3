@@ -1,24 +1,26 @@
-/* PorHacer3 · foto-imprimir.js (V23) — «🖨 Imprimir» del botón Foto: una hoja DIN A4 en la que se ponen fotos con su medida en centímetros, se copian, se pegan y se imprimen (o se guardan en PDF).
+/* PorHacer3 · foto-imprimir.js (V23) — «🖨 Imprimir» del botón Foto: una hoja (DIN A4, DIN A5 o foto de 15 × 10 cm, desde la V24.2) en la que se ponen fotos con su medida en centímetros, se copian, se pegan y se imprimen (o se guardan en PDF).
    Todo va en milímetros sobre la hoja. H = lo que hay puesto: { id, im (qué foto), x, y, w, h, g (cuartos de vuelta), lib (1 = medida libre, sin seguir la forma de la foto), mod:'rec' (recorta) | 'est' (estira), enc (qué parte se ve al recortar, 0 a 100), fijo }.
    IM = las fotos: { c:lienzo entero, m:lienzo pequeño para la pantalla }. Copiar no repite la foto en la memoria. La hoja se vacía al salir de Foto (Foto.fuera llama a vacia()).
    Lo abre foto-editor.js; las hojas se imprimen con verPdf() de mio.js, como en Escribir. */
 const HojaFotos = (() => {
-  const O = { hz:0, sep:2, linea:0 }; try{ Object.assign(O, JSON.parse(localStorage.getItem('ph3-hojaf') || '{}')); }catch(e){}
+  const O = { pap:'a4', hz:0, sep:2, linea:0 }; try{ Object.assign(O, JSON.parse(localStorage.getItem('ph3-hojaf') || '{}')); }catch(e){}
   const guardaO = () => { try{ localStorage.setItem('ph3-hojaf', JSON.stringify(O)); }catch(e){} };
-  const MAR = 5, MIN = 8, PPP = 300, TOPE = 300;   // margen al que no llegan muchas impresoras · lado más pequeño de una foto · puntos por pulgada · fotos como mucho
+  const MIN = 8, PPP = 300, TOPE = 300;   // lado más pequeño de una foto · puntos por pulgada · fotos como mucho
   const CHIPS = [['8 × 5', 80, 50], ['9 × 13', 130, 90], ['10 × 15', 150, 100], ['13 × 18', 180, 130], ['5 × 5', 50, 50], ['Carnet', 26, 32, 1]];
   let V = null, H = [], IM = new Map(), sel = null, clip = null, des = [], uid = 1, clave = '', pend = false, haciendo = false, tecla = null, pega = null, _tp = 0;
+  // papeles: [ancho, alto] en vertical, en mm · mar = margen al que no llegan muchas impresoras (las de fotos llegan más al borde)
+  const PAP = { a4:{ t:'DIN A4', n:'DIN A4', c:'A4', m:[210, 297], mar:5 }, a5:{ t:'DIN A5', n:'DIN A5', c:'A5', m:[148, 210], mar:5 }, f15:{ t:'Foto 15 × 10', n:'15x10', c:'', m:[100, 150], mar:3 } }, pap = () => PAP[O.pap] || PAP.a4, mar = () => pap().mar;
   const vis = { s:1, x:0, y:0, min:1, dp:1 };
-  const q = s => V.querySelector(s), lim = (v, a, b) => Math.max(a, Math.min(b, v)), nota = (t, ms) => toast(t, null, null, ms || 3000), hoja = () => O.hz ? [297, 210] : [210, 297], el = () => H.find(i => i.id === sel) || null;
+  const q = s => V.querySelector(s), lim = (v, a, b) => Math.max(a, Math.min(b, v)), nota = (t, ms) => toast(t, null, null, ms || 3000), hoja = () => { const [a, b] = pap().m; return O.hz ? [b, a] : [a, b]; }, el = () => H.find(i => i.id === sel) || null;
   const cm = mm => String(+(mm / 10).toFixed(1)).replace('.', ','), espera = ms => new Promise(r => setTimeout(r, ms)), lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
   const movil = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   // reduce por mitades, para que no salgan dientes
   function reduce(c, w, h, sx = 0, sy = 0, sw = c.width, sh = c.height){ let a = c, b = [sx, sy, sw, sh]; while(b[2] > w * 2 && b[3] > h * 2){ const n = lienzo(b[2] / 2, b[3] / 2), y = n.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(a, ...b, 0, 0, n.width, n.height); a = n; b = [0, 0, n.width, n.height]; } const r = lienzo(w, h), x = r.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(a, ...b, 0, 0, r.width, r.height); return r; }
 
   /* ---------- Deshacer ---------- */
-  const foto_ = () => ({ H:JSON.stringify(H), sel, hz:O.hz });
+  const foto_ = () => ({ H:JSON.stringify(H), sel, hz:O.hz, pap:O.pap });
   function apunta(clase){ pend = true; if(clase && des.length && des[des.length - 1].clase === clase) return; des.push({ ...foto_(), clase }); if(des.length > 80) des.shift(); }
-  function deshacer(){ if(!des.length) return; const a = des.pop(); H = JSON.parse(a.H); sel = H.some(i => i.id === a.sel) ? a.sel : null; const gira = O.hz !== a.hz; O.hz = a.hz; guardaO(); panel(); if(gira) encaja(); pronto(); }
+  function deshacer(){ if(!des.length) return; const a = des.pop(); H = JSON.parse(a.H); sel = H.some(i => i.id === a.sel) ? a.sel : null; const gira = O.hz !== a.hz || O.pap !== a.pap; O.hz = a.hz; O.pap = a.pap; guardaO(); panel(); if(gira) encaja(); pronto(); }
 
   /* ---------- Medidas y sitio ---------- */
   const forma = i => { const f = IM.get(i.im).c; return i.g % 2 ? f.height / f.width : f.width / f.height; };
@@ -27,7 +29,7 @@ const HojaFotos = (() => {
   const dentro = i => { const [W, A] = hoja(); i.x = lim(i.x, 0, Math.max(0, W - i.w)); i.y = lim(i.y, 0, Math.max(0, A - i.h)); };
   // primer hueco libre, de arriba abajo y de izquierda a derecha, dejando la separación elegida. null = no cabe
   function hueco(w, h, desde = 0){
-    const [W, A] = hoja(), s = O.sep, e = .01, mx = Math.min(MAR, (W - w) / 2), my = Math.min(MAR, (A - h) / 2); if(mx < -e || my < -e) return null;
+    const [W, A] = hoja(), s = O.sep, e = .01, mx = Math.min(mar(), (W - w) / 2), my = Math.min(mar(), (A - h) / 2); if(mx < -e || my < -e) return null;
     const ys = [...new Set([my, ...H.map(i => +(i.y + i.h + s).toFixed(3))])].filter(y => y >= Math.max(my, desde) - e && y + h <= A - my + e).sort((a, b) => a - b);
     for(const y of ys){ let x = mx; while(x + w <= W - mx + e){ const c = H.find(i => x < i.x + i.w + s - e && x + w > i.x - s + e && y < i.y + i.h + s - e && y + h > i.y - s + e); if(!c) return [x, y]; x = c.x + c.w + s; } } return null;
   }
@@ -36,7 +38,7 @@ const HojaFotos = (() => {
   // mm = [ancho, alto] si ya se sabe la medida
   function mete(c, mm){
     const T = movil() ? 2400 : 3600, k = Math.min(1, T / Math.max(c.width, c.height)), f = k < 1 ? reduce(c, c.width * k, c.height * k) : c, p = Math.min(1, 640 / Math.max(f.width, f.height)), id = uid++; IM.set(id, { c:f, m:reduce(f, f.width * p, f.height * p) });
-    const i = { id:uid++, im:id, x:MAR, y:MAR, w:0, h:0, g:0, lib:0, mod:'rec', enc:50, fijo:0 }, r = f.width / f.height, L = mm ? Math.max(...mm) : 100; let z = null;
+    const i = { id:uid++, im:id, x:mar(), y:mar(), w:0, h:0, g:0, lib:0, mod:'rec', enc:50, fijo:0 }, r = f.width / f.height, L = mm ? Math.max(...mm) : 100; let z = null;
     for(const l of mm ? [L] : [L, 70, 50]){ mide(i, r >= 1 ? l : l * r); z = hueco(i.w, i.h); if(z) break; }
     if(z) [i.x, i.y] = z; else { nota('No queda sitio libre: la he puesto encima. Muévela o hazla más pequeña', 4500); dentro(i); } H.push(i); sel = i.id; return i;
   }
@@ -60,7 +62,7 @@ const HojaFotos = (() => {
   let g = null;   // lo que se está haciendo con el dedo o el ratón
   function pinta(){
     const L = V && q('#fhL'); if(!L) return; const x = L.getContext('2d'), d = vis.dp, s = vis.s, [W, A] = hoja(); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, L.width, L.height); x.setTransform(d, 0, 0, d, vis.x * d, vis.y * d); x.imageSmoothingQuality = 'high';
-    x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(3, 4, W * s, A * s); x.fillStyle = '#fff'; x.fillRect(0, 0, W * s, A * s); x.save(); x.beginPath(); x.rect(0, 0, W * s, A * s); x.clip(); x.setLineDash([4, 4]); x.strokeStyle = '#b9c3d6'; x.lineWidth = 1; x.strokeRect(MAR * s, MAR * s, (W - MAR * 2) * s, (A - MAR * 2) * s); x.setLineDash([]);
+    x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(3, 4, W * s, A * s); x.fillStyle = '#fff'; x.fillRect(0, 0, W * s, A * s); x.save(); x.beginPath(); x.rect(0, 0, W * s, A * s); x.clip(); x.setLineDash([4, 4]); x.strokeStyle = '#b9c3d6'; x.lineWidth = 1; x.strokeRect(mar() * s, mar() * s, (W - mar() * 2) * s, (A - mar() * 2) * s); x.setLineDash([]);
     H.forEach(i => { const f = IM.get(i.im); una(x, i, s, i.w * s * d > 700 || i.h * s * d > 700 ? f.c : f.m); if(O.linea) raya(x, i, s, .7); }); x.restore();
     if(g && g.guias){ x.strokeStyle = '#e5201c'; x.lineWidth = 1; x.beginPath(); g.guias.forEach(([e, v]) => { if(e === 'x'){ x.moveTo(v * s, 0); x.lineTo(v * s, A * s); } else { x.moveTo(0, v * s); x.lineTo(W * s, v * s); } }); x.stroke(); }
     const i = el(); if(!i) return; const X = i.x * s, Y = i.y * s, w = i.w * s, h = i.h * s; for(const [c, n] of [['#fff', 4], [i.fijo ? '#1d7a40' : '#ff9d00', 2.5]]){ x.strokeStyle = c; x.lineWidth = n; x.strokeRect(X, Y, w, h); }
@@ -94,7 +96,7 @@ const HojaFotos = (() => {
         if(i.lib) mide(i, Math.min(mw, Math.round(w)), Math.min(mh, Math.round(h))); else { const r = forma(i); w = Math.min(Math.max(w, h * r), mw, mh * r); const n = Math.floor(w + .5); mide(i, n > mw || n / r > mh ? w : n); } i.x = g.c[0] ? g.fx : g.fx - i.w; i.y = g.c[1] ? g.fy : g.fy - i.h; dentro(i); refresca(); }
       else if(g.que === 'mueve'){ if(!g.ya){ if(Math.hypot(p.x - g.p.x, p.y - g.p.y) < (p.toca ? 6 : 3)) return; g.ya = true; apunta(); } const i = g.i, tol = 6 / vis.s, s = O.sep, otras = H.filter(z => z !== i); g.guias = [];
         // se engancha a los márgenes, al centro y a las otras fotos
-        const im = (v, n, T, e, a, b) => { let m = null; const C = [[MAR, MAR], [T - MAR - n, T - MAR], [(T - n) / 2, T / 2]]; otras.forEach(z => { C.push([z[a], z[a]], [z[a] + z[b] - n, z[a] + z[b]], [z[a] + z[b] + s, z[a] + z[b] + s], [z[a] - s - n, z[a] - s]); }); C.forEach(([t, l]) => { const d = Math.abs(v - t); if(d < tol && (!m || d < m[0])) m = [d, t, l]; }); if(m){ g.guias.push([e, m[2]]); return m[1]; } return Math.round(v * 2) / 2; };
+        const im = (v, n, T, e, a, b) => { let m = null; const C = [[mar(), mar()], [T - mar() - n, T - mar()], [(T - n) / 2, T / 2]]; otras.forEach(z => { C.push([z[a], z[a]], [z[a] + z[b] - n, z[a] + z[b]], [z[a] + z[b] + s, z[a] + z[b] + s], [z[a] - s - n, z[a] - s]); }); C.forEach(([t, l]) => { const d = Math.abs(v - t); if(d < tol && (!m || d < m[0])) m = [d, t, l]; }); if(m){ g.guias.push([e, m[2]]); return m[1]; } return Math.round(v * 2) / 2; };
         i.x = im(g.x + (p.x - g.p.x) / vis.s, i.w, W, 'x', 'x', 'w'); i.y = im(g.y + (p.y - g.p.y) / vis.s, i.h, A, 'y', 'y', 'h'); dentro(i); }
       pronto();
     };
@@ -123,22 +125,23 @@ const HojaFotos = (() => {
   const op = (k, v0, l, no) => `<div class="o">${l.map(([v, t]) => `<button data-h="${k}" data-v="${v}" class="${String(v0) === String(v) ? 'on' : ''}"${no ? ' disabled' : ''}>${t}</button>`).join('')}</div>`;
   const grande = i => { const [W, A] = hoja(); return i.lib ? W : Math.min(W, A * forma(i)); };
   // lo que conviene saber de la foto elegida
-  function avisos(){ const i = el(), a = [], [W, A] = hoja(), e = .2; if(!i) return ''; const f = IM.get(i.im).c, t = trozo(i, f), pp = Math.min(t.s[2] / t.a, t.s[3] / t.b) * 25.4; if(pp < 120) a.push('A este tamaño puede salir borrosa: la foto es pequeña.'); if(H.some(z => z !== i && i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e)) a.push('Está montada encima de otra foto.'); if(i.x < MAR - e || i.y < MAR - e || i.x + i.w > W - MAR + e || i.y + i.h > A - MAR + e) a.push('Pasa de la línea de puntos: muchas impresoras no llegan al borde del papel.'); return a.map(t => '⚠️ ' + t).join('<br>'); }
+  function avisos(){ const i = el(), a = [], [W, A] = hoja(), e = .2; if(!i) return ''; const f = IM.get(i.im).c, t = trozo(i, f), pp = Math.min(t.s[2] / t.a, t.s[3] / t.b) * 25.4; if(pp < 120) a.push('A este tamaño puede salir borrosa: la foto es pequeña.'); if(H.some(z => z !== i && i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e)) a.push('Está montada encima de otra foto.'); if(i.x < mar() - e || i.y < mar() - e || i.x + i.w > W - mar() + e || i.y + i.h > A - mar() + e) a.push('Pasa de la línea de puntos: muchas impresoras no llegan al borde del papel.'); return a.map(t => '⚠️ ' + t).join('<br>'); }
   function panel(){
     if(!V) return; const Q = q('#fhQ'), i = el(), y = Q.scrollTop, c = clip, no = i && i.fijo, chip = (w, h) => i && Math.abs(i.w - w) < .3 && Math.abs(i.h - h) < .3;
-    let h = `<button class="b an${H.length ? '' : ' pri'}" data-h="mas">＋ Añadir fotos</button>`;
+    const cab = q('h2'); if(cab) cab.textContent = '🖨 Imprimir en ' + pap().t.replace('Foto ', ''); let h = `<h4 style="margin-top:0">Tamaño del papel</h4>${op('pap', O.pap, Object.entries(PAP).map(([k, p]) => [k, p.t]))}<div style="height:9px"></div><button class="b an${H.length ? '' : ' pri'}" data-h="mas">＋ Añadir fotos</button>`;
     if(H.length) h += `<div class="g3"><button class="b" data-h="copia"${i ? '' : ' disabled'}>⧉ Copiar</button><button class="b" data-h="pega"${c ? '' : ' disabled'}>📋 Pegar</button><button class="b" data-h="llena"${i || c ? '' : ' disabled'}>▦ Llenar la hoja</button></div>`;
     if(i){ const r = forma(i), corta = i.lib && Math.abs(i.w / i.h / r - 1) > .005;
       h += `<div class="s"><h4>Medida en centímetros</h4><div class="me"><label>Ancho<input type="text" inputmode="decimal" autocomplete="off" data-m="w" value="${cm(i.w)}"${no ? ' disabled' : ''}></label><button data-h="junto" aria-label="${i.lib ? 'Medida libre. Volver a la forma de la foto' : 'Sigue la forma de la foto. Poner ancho y alto por separado'}"${no ? ' disabled' : ''}>${i.lib ? '🔓' : '🔒'}</button><label>Alto<input type="text" inputmode="decimal" autocomplete="off" data-m="h" value="${cm(i.h)}"${no ? ' disabled' : ''}></label></div>
         <input type="range" data-m="t" min="${MIN}" max="${Math.round(grande(i))}" step="1" value="${Math.round(i.w)}" aria-label="Más grande o más pequeña"${no ? ' disabled' : ''}>
         <button class="b an${no ? ' fi' : ''}" data-h="fija">${no ? '📌 Tamaño fijado · tocar para soltarlo' : '📌 Fijar este tamaño'}</button><div id="fhAv">${avisos()}</div>
-        ${no ? '' : `<h4>Medidas hechas</h4><div class="o">${CHIPS.map(([t, a, b, fi], n) => { if(!fi && r < 1) [a, b] = [b, a]; return `<button data-h="chip" data-v="${n}" class="${chip(a, b) ? 'on' : ''}">${t}</button>`; }).join('')}<button data-h="todo">Toda la hoja</button></div>`}
+        ${no ? '' : `<h4>Medidas hechas</h4><div class="o">${CHIPS.map(([t, a, b, fi], n) => { if(!fi && r < 1) [a, b] = [b, a]; if(!cabeP(a, b)) return ''; return `<button data-h="chip" data-v="${n}" class="${chip(a, b) ? 'on' : ''}">${t}</button>`; }).join('')}<button data-h="todo">Toda la hoja</button></div>`}
         ${corta && !no ? `<h4>La foto no tiene esa forma</h4>${op('mod', i.mod, [['rec', 'Recortar lo que sobra'], ['est', 'Estirarla']])}${i.mod === 'rec' ? `<label class="p" style="display:block">Qué parte se ve<input type="range" data-m="enc" min="0" max="100" value="${i.enc}"></label>` : ''}` : ''}</div>
         <div class="g2"><button class="b" data-h="gira">↻ Girar</button><button class="b" data-h="quita">🗑 Quitar</button></div>`; }
     else h += `<p class="p">${H.length ? 'Toca una foto de la hoja para cambiar su medida, copiarla o quitarla.' : 'Pon una foto, dale la medida que quieras y cópiala tantas veces como quepa en la hoja.'}</p>`;
-    h += `<div class="s"><h4>La hoja DIN A4</h4>${op('hz', O.hz, [[0, '▯ Vertical'], [1, '▭ Horizontal']])}<h4>Separación entre las fotos</h4>${op('sep', O.sep, [[0, 'Nada'], [2, '2 mm'], [5, '5 mm'], [10, '1 cm']])}<h4>Raya fina para recortar</h4>${op('linea', O.linea, [[0, 'Sin raya'], [1, 'Con raya']])}${H.length ? '<div class="g2" style="grid-template-columns:1fr"><button class="b" data-h="vacia">🧹 Vaciar la hoja</button></div>' : ''}</div>`;
+    h += `<div class="s"><h4>La hoja</h4>${op('hz', O.hz, [[0, '▯ Vertical'], [1, '▭ Horizontal']])}<h4>Separación entre las fotos</h4>${op('sep', O.sep, [[0, 'Nada'], [2, '2 mm'], [5, '5 mm'], [10, '1 cm']])}<h4>Raya fina para recortar</h4>${op('linea', O.linea, [[0, 'Sin raya'], [1, 'Con raya']])}${H.length ? '<div class="g2" style="grid-template-columns:1fr"><button class="b" data-h="vacia">🧹 Vaciar la hoja</button></div>' : ''}</div>`;
     Q.innerHTML = h; Q.scrollTop = y; botones();
   }
+  const cabeP = (a, b) => { const [W, A] = hoja(); return a <= W + .1 && b <= A + .1; };   // medidas que caben en este papel
   const botones = () => { q('[data-h="deshacer"]').disabled = !des.length; q('[data-h="imprime"]').disabled = !H.length; };
   // pone al día los números sin rehacer el panel (mientras se arrastra o se escribe)
   function refresca(){ const i = el(); if(!V || !i) return; const f = document.activeElement; [['w', i.w], ['h', i.h]].forEach(([k, v]) => { const u = q(`[data-m="${k}"]`); if(u && u !== f) u.value = cm(v); }); const t = q('[data-m="t"]'); if(t && t !== f) t.value = Math.round(i.w); if(q('#fhAv')) q('#fhAv').innerHTML = avisos(); V.querySelectorAll('[data-h="chip"]').forEach(b => { let [, a, c, fi] = CHIPS[b.dataset.v]; if(!fi && forma(i) < 1) [a, c] = [c, a]; b.classList.toggle('on', Math.abs(i.w - a) < .3 && Math.abs(i.h - c) < .3); }); botones(); }
@@ -146,7 +149,7 @@ const HojaFotos = (() => {
     if(haciendo) return; const i = el();
     if(k === 'mas') q('#fhIn').click(); else if(k === 'copia') copiar(); else if(k === 'pega') pegar(); else if(k === 'llena') llenar(); else if(k === 'quita') quitar(); else if(k === 'deshacer') deshacer(); else if(k === 'imprime') imprime(); else if(k === 'sale') cierra();
     else if(k === 'z+' || k === 'z-'){ const z = q('#fhZ'); acerca(k === 'z+' ? 1.5 : 1 / 1.5, z.clientWidth / 2, z.clientHeight / 2); } else if(k === 'z0') encaja();
-    else if(k === 'hz'){ if(+v === O.hz) return; apunta(); O.hz = +v; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'sep' || k === 'linea'){ O[k] = +v; guardaO(); panel(); pronto(); }
+    else if(k === 'pap'){ if(v === O.pap || !PAP[v]) return; apunta(); O.pap = v; if(!H.length) O.hz = v === 'f15' ? 1 : 0; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'hz'){ if(+v === O.hz) return; apunta(); O.hz = +v; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'sep' || k === 'linea'){ O[k] = +v; guardaO(); panel(); pronto(); }
     else if(k === 'vacia'){ apunta(); H = []; sel = null; clip = null; panel(); pronto(); nota('Hoja vacía. Con «Deshacer» vuelve todo'); }
     else if(!i) return; else if(k === 'fija'){ apunta(); i.fijo = i.fijo ? 0 : 1; panel(); pronto(); }
     else if(k === 'gira'){ apunta(); const cx = i.x + i.w / 2, cy = i.y + i.h / 2, [W, A] = hoja(); i.g = (i.g + 1) % 4; [i.w, i.h] = [i.h, i.w]; const z = Math.min(1, W / i.w, A / i.h); i.w *= z; i.h *= z; if(z < 1) i.fijo = 0; i.x = cx - i.w / 2; i.y = cy - i.h / 2; dentro(i); panel(); pronto(); }
@@ -156,7 +159,7 @@ const HojaFotos = (() => {
     else if(k === 'todo'){ apunta(); const [W, A] = hoja(); i.lib = 1; mide(i, W, A); i.x = i.y = 0; panel(); pronto(); }
   }
   // al cambiar de medida de golpe: si ahora pisa a otra foto o se sale, se busca otro sitio
-  function suSitio(i){ dentro(i); const [W, A] = hoja(), e = .2, o = H.filter(z => z !== i), choca = o.some(z => i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e); if(!choca && i.x + i.w <= W - MAR + e && i.y + i.h <= A - MAR + e) return; const t = H; H = o; const z = hueco(i.w, i.h); H = t; if(z) [i.x, i.y] = z; }
+  function suSitio(i){ dentro(i); const [W, A] = hoja(), e = .2, o = H.filter(z => z !== i), choca = o.some(z => i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e); if(!choca && i.x + i.w <= W - mar() + e && i.y + i.h <= A - mar() + e) return; const t = H; H = o; const z = hueco(i.w, i.h); H = t; if(z) [i.x, i.y] = z; }
   // al girar la hoja: las que se salen se ponen en un hueco
   function recoloca(){ const [W, A] = hoja(), l = H; H = l.filter(i => i.x + i.w <= W + .1 && i.y + i.h <= A + .1); let mal = 0; l.filter(i => !H.includes(i)).forEach(i => { const k = Math.min(1, W / i.w, A / i.h); if(k < 1){ i.w *= k; i.h *= k; i.fijo = 0; } const z = hueco(i.w, i.h); if(z) [i.x, i.y] = z; else { dentro(i); mal++; } H.push(i); });
     if(mal){ const t = H; H = []; const n = []; for(const i of l){ const z = hueco(i.w, i.h); if(!z) break; const c = { ...i, x:z[0], y:z[1] }; n.push(c); H.push(c); } if(n.length === l.length) mal = 0; else H = t; }   // si poniéndolas todas otra vez caben, mejor
@@ -173,15 +176,20 @@ const HojaFotos = (() => {
   }
   async function imprime(){
     if(haciendo || !H.length) return; haciendo = true; const t = tapa('🖨 Preparando la hoja…'); await espera(40);
-    try{ if(!window.jspdf) await cargarScript('jspdf.min.js'); const c = monta(), j = c.toDataURL('image/jpeg', .94); c.width = c.height = 1; if(j.length < 2000) throw new Error('lienzo'); const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:'a4', orientation:O.hz ? 'landscape' : 'portrait', compress:true }), [W, A] = hoja(); d.addImage(j, 'JPEG', 0, 0, W, A); try{ d.viewerPreferences({ PrintScaling:'None' }); }catch(e){}
-      if(V){ const b = d.output('blob'); verPdf([j], b, 'Fotos DIN A4.pdf', { imprimir:true, horizontal:!!O.hz, pista:'Para que mida lo que has puesto, elige <b>Tamaño real</b> o <b>100 %</b> en la impresora' }); pend = false; HojaFotos._ultimo = b; } }
+    try{ if(!window.jspdf) await cargarScript('jspdf.min.js'); const c = monta(), j = c.toDataURL('image/jpeg', .94); c.width = c.height = 1; if(j.length < 2000) throw new Error('lienzo'); const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:pap().m, orientation:O.hz ? 'landscape' : 'portrait', compress:true }), [W, A] = hoja(); d.addImage(j, 'JPEG', 0, 0, W, A); try{ d.viewerPreferences({ PrintScaling:'None' }); }catch(e){}
+      if(V){ const b = d.output('blob'); verPdf([j], b, `Fotos ${pap().n}.pdf`, { imprimir:true, horizontal:!!O.hz, medida:pap().m, papel:pap().c, pista:O.pap === 'a4' ? 'Para que mida lo que has puesto, elige <b>Tamaño real</b> o <b>100 %</b> en la impresora' : `En la impresora elige papel <b>${O.pap === 'a5' ? 'A5' : '10 × 15 cm'}</b> y <b>Tamaño real</b> o <b>100 %</b>` }); pend = false; HojaFotos._ultimo = b; } }
     catch(e){ console.warn('Hoja:', e); nota('No se ha podido preparar la hoja en este aparato', 4500); } haciendo = false; t.remove();
   }
 
   /* ---------- Entrar y salir ---------- */
+  // una foto o un lienzo con su medida, y la hoja vacía: si mide justo como un papel, ese; si no cabe en el que hay, el primero en el que quepa
+  function paraEsta(M){
+    const g = Math.max(...M), p = Math.min(...M), justo = Object.keys(PAP).find(k => Math.abs(PAP[k].m[0] - p) < 1 && Math.abs(PAP[k].m[1] - g) < 1), cabe = k => p <= PAP[k].m[0] + .5 && g <= PAP[k].m[1] + .5; if(justo) O.pap = justo; else if(!cabe(O.pap)) O.pap = ['f15', 'a5', 'a4'].find(cabe) || 'a4';
+    const [W, A] = hoja(); if(M[0] > W + .5 || M[1] > A + .5 || justo) O.hz = M[0] > M[1] ? 1 : 0; guardaO();
+  }
   // f = la foto que hay abierta en Foto: { c, k (cuál es), mm }. Si ya está puesta, no se repite
   function abrir(f){
-    if(V) return; V = document.createElement('div'); V.id = 'fhV'; V.innerHTML = `<style>${CSS}</style><div class="t"><h2>🖨 Imprimir en DIN A4</h2><button class="b" data-h="sale" aria-label="Volver a Foto">✕ Volver</button></div><div class="c"><div id="fhZ"><canvas id="fhL"></canvas><div class="zo"><button data-h="z+" aria-label="Acercar">＋</button><button data-h="z0" aria-label="Ver la hoja entera">⤢</button><button data-h="z-" aria-label="Alejar">－</button></div></div><div id="fhQ"></div></div><div class="pie"><button class="b" data-h="deshacer">↶ Deshacer</button><button class="b pri" data-h="imprime">🖨 Imprimir o PDF</button></div><input type="file" id="fhIn" accept="image/*,.heic,.heif" multiple hidden>`;
+    if(V) return; V = document.createElement('div'); V.id = 'fhV'; V.innerHTML = `<style>${CSS}</style><div class="t"><h2>🖨 Imprimir</h2><button class="b" data-h="sale" aria-label="Volver a Foto">✕ Volver</button></div><div class="c"><div id="fhZ"><canvas id="fhL"></canvas><div class="zo"><button data-h="z+" aria-label="Acercar">＋</button><button data-h="z0" aria-label="Ver la hoja entera">⤢</button><button data-h="z-" aria-label="Alejar">－</button></div></div><div id="fhQ"></div></div><div class="pie"><button class="b" data-h="deshacer">↶ Deshacer</button><button class="b pri" data-h="imprime">🖨 Imprimir o PDF</button></div><input type="file" id="fhIn" accept="image/*,.heic,.heif" multiple hidden>`;
     document.body.appendChild(V); V.addEventListener('click', e => { const b = e.target.closest('[data-h]'); if(b && !b.disabled) hazlo(b.dataset.h, b.dataset.v); }); V.addEventListener('input', escribe); V.addEventListener('focusin', e => { if(e.target.type === 'text') setTimeout(() => { try{ e.target.select(); }catch(_){} }, 0); });
     V.addEventListener('change', e => { des.forEach(d => { d.clase = null; }); if(e.target.dataset.m) panel(); }); V.addEventListener('dragover', e => e.preventDefault()); V.addEventListener('drop', e => { e.preventDefault(); anade(e.dataTransfer.files); }); q('#fhIn').onchange = e => { const l = [...e.target.files]; e.target.value = ''; anade(l); };
     tecla = e => { if(document.querySelector('.vpd')) return; const txt = e.target && e.target.type === 'text' && e.target.tagName === 'INPUT', m = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(); if(e.key === 'Escape'){ if(txt) e.target.blur(); else cierra(); } else if(txt){ if(e.key === 'Enter') e.target.blur(); return; } else if(m && k === 'c') copiar(); else if(m && k === 'v'){ clearTimeout(_tp); _tp = setTimeout(pegar, 90); return; } else if(m && k === 'z') deshacer(); else if(m && k === 'p') imprime(); else if(e.key === 'Delete' || e.key === 'Backspace') quitar();
@@ -189,7 +197,7 @@ const HojaFotos = (() => {
     // ⌘V: si lo último copiado es una imagen de otro sitio, se añade; si no, se pega la foto de la hoja
     pega = e => { if(e.target && e.target.type === 'text') return; const f = [...(e.clipboardData && e.clipboardData.files || [])].filter(f => /^image\//.test(f.type)); clearTimeout(_tp); e.preventDefault(); if(f.length) anade(f); else pegar(); };
     addEventListener('keydown', tecla, true); document.addEventListener('paste', pega);
-    if(f && f.k !== clave){ clave = f.k; const era = foto_(), p = pend, M = f.mm; if(M && !H.length){ if(M[0] > 210.5 && M[0] > M[1]) O.hz = 1; else if(M[1] > 210.5) O.hz = 0; guardaO(); } mete(f.c, M); if(M && Math.max(...M) > 297.5) nota('Es más grande que un DIN A4: la he encogido para que quepa', 4500); if(H.length > 1){ des.push(era); pend = true; } else pend = p; } toques(q('#fhL')); new ResizeObserver(() => { if(V) encaja(true); }).observe(q('#fhZ')); panel(); encaja();
+    if(f && f.k !== clave){ clave = f.k; const era = foto_(), p = pend, M = f.mm; if(M && !H.length) paraEsta(M); mete(f.c, M); if(M && Math.max(...M) > Math.max(...hoja()) + .5) nota('Es más grande que un ' + pap().t + ': la he encogido para que quepa', 4500); if(H.length > 1){ des.push(era); pend = true; } else pend = p; } toques(q('#fhL')); new ResizeObserver(() => { if(V) encaja(true); }).observe(q('#fhZ')); panel(); encaja();
   }
   function cierra(){ if(!V || haciendo) return; removeEventListener('keydown', tecla, true); document.removeEventListener('paste', pega); clearTimeout(_tp); const x = V; V = null; g = null; x.remove(); }
   function vacia(){ haciendo = false; cierra(); IM.forEach(f => { f.c.width = f.c.height = f.m.width = f.m.height = 1; }); IM.clear(); H = []; des = []; sel = null; clip = null; clave = ''; pend = false; }
