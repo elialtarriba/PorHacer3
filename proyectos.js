@@ -17,10 +17,12 @@ const Proyectos = {
     const l = [], P = [], claves = {}; Object.entries(o.arch).forEach(([n, b]) => { if(!b) return; let i = P.indexOf(b); if(i < 0){ i = P.length; P.push(b); l.push([b.size, b.type || '', b.name || '']); } claves[n] = i; });
     const j = new TextEncoder().encode(this.aTexto({ v:1, tipo:o.tipo, nom:o.nom, fecha:Date.now(), mini:o.mini || '', datos:o.datos, claves, l })), c = new Uint8Array(4); new DataView(c.buffer).setUint32(0, j.length); return new Blob(['PH3ELI1\n', c, j, ...P], { type:'application/octet-stream' });
   },
+  // qué lleva dentro un archivo: 'foto', 'hoja' (la hoja de imprimir de Foto, también .eliF, desde la V24.3) o 'video'. '' = no se sabe
+  async tipoDe(f){ try{ const c = await f.slice(0, 12).arrayBuffer(); if(new TextDecoder().decode(c.slice(0, 8)) !== 'PH3ELI1\n') return ''; return this.deTexto(await f.slice(12, 12 + new DataView(c).getUint32(8)).text()).tipo || ''; }catch(e){ return ''; } },
   async desempaqueta(f, tipo){
     const mal = (m, t) => Object.assign(new Error(m), { claro:t }), c = await f.slice(0, 12).arrayBuffer(); if(c.byteLength < 12 || new TextDecoder().decode(c.slice(0, 8)) !== 'PH3ELI1\n') throw mal('no es', 'Este archivo no es de PorHacer3, o está estropeado.');
     const n = new DataView(c).getUint32(8); let o; try{ o = this.deTexto(await f.slice(12, 12 + n).text()); }catch(e){ throw mal('ficha', 'El archivo está estropeado o no se ha bajado entero.'); }
-    if(o.tipo !== tipo) throw mal('otro', o.tipo === 'video' ? 'Es un archivo de Vídeo (.eliV). Ábrelo desde el botón Vídeo.' : 'Es un archivo de Foto (.eliF). Ábrelo desde el botón Foto.');
+    if(o.tipo !== tipo) throw mal('otro', o.tipo === 'hoja' ? 'Es una hoja de fotos para imprimir. Ábrela desde el botón Foto.' : tipo === 'hoja' && o.tipo === 'foto' ? 'Es una foto, no una hoja. Ábrela desde la entrada de Foto.' : o.tipo === 'video' ? 'Es un archivo de Vídeo (.eliV). Ábrelo desde el botón Vídeo.' : 'Es un archivo de Foto (.eliF). Ábrelo desde el botón Foto.');
     let p = 12 + n; const B = o.l.map(([t, y, nom]) => { const b = f.slice(p, p + t, y); p += t; return nom ? new File([b], nom, { type:y }) : b; }); if(p > f.size) throw mal('corto', 'Al archivo le falta un trozo: no se ha bajado o copiado entero. Prueba a copiarlo otra vez.');
     const arch = {}; Object.keys(o.claves).forEach(k => { arch[k] = B[o.claves[k]]; }); return { ficha:{ nom:(f.name || '').replace(/\.eli[fv]$/i, '').replace(/ ?\(\d+\)$/, '') || o.nom }, datos:o.datos, arch };
   },
@@ -46,6 +48,8 @@ const Proyectos = {
   avisa:t => { if(typeof toast === 'function') toast(t, null, null, 4000); },
   // en el móvil sale la hoja de compartir («Guardar en Archivos»); si no deja, y en el ordenador, va a Descargas. true = guardado
   async guardaArchivo(blob, nom){
+    // en el ordenador, si el navegador sabe preguntar dónde guardarlo (Chrome, Edge), lo pregunta
+    if(!/iPhone|iPad|iPod|Android/.test(navigator.userAgent) && window.showSaveFilePicker){ try{ const x = '.' + nom.split('.').pop(), h = await showSaveFilePicker({ suggestedName:nom, types:[{ description:'PorHacer3 ' + x, accept:{ 'application/octet-stream':[x] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); this.avisa('💾 «' + h.name + '» guardado'); return true; }catch(e){ if(e && e.name === 'AbortError') return false; console.warn('Proyectos:', e); } }
     if(typeof movil !== 'undefined' ? movil() : /iPhone|iPad|Android/.test(navigator.userAgent)) if(navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ try{ await navigator.share({ files:[f] }); return true; }catch(e){ if(e && e.name === 'AbortError') return false; } } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 120000); this.avisa('💾 «' + nom + '» guardado (mira en Descargas)'); return true;
   },
