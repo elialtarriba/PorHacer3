@@ -300,7 +300,7 @@ const Video = (() => {
   async function cerrar(atras){
     if(!V) return true;
     if(trabajo){ const s = await pregunta('¿Salir y parar?', 'Todavía se está preparando el vídeo. Si sales ahora, tendrás que volver a guardarlo.', 'Parar y salir'); if(!s) return false; if(trabajo) trabajo.parar = true; }
-    para(); cancelAnimationFrame(raf); removeEventListener('keydown', tecla); removeEventListener('popstate', pop); removeEventListener('resize', alCambiar);
+    para(); cancelAnimationFrame(raf); removeEventListener('keydown', tecla); removeEventListener('popstate', pop); removeEventListener('resize', alCambiar); if(vigia){ vigia.disconnect(); vigia = null; }
     const x = V; sueltaEl(); V = null; P.x = null; if(P.ctx && P.ctx.state === 'running') P.ctx.suspend().catch(() => {});
     x.remove();
     if(!atras && history.state && history.state.video) history.back();
@@ -368,7 +368,7 @@ const Video = (() => {
       <input type="range" id="viSk" min="0" max="1" step="0.001" value="0" aria-label="Mover el momento que se ve">
       <div class="vi-lin"><div id="viOj"></div><canvas id="viLin" role="slider" aria-label="Línea de tiempo: desliza para mover la raya"></canvas></div><div class="vi-zo"><div class="vi-corre" id="viBa" aria-label="Moverse por la tira alargada"><i></i></div><div class="vi-zf"><span>↔ Alargar</span><button class="vb" data-vi="z" data-d="0.5" aria-label="Tira más corta">−</button><input type="range" id="viZr" min="0" max="100" step="1" value="0" aria-label="Alargar la tira"><button class="vb" data-vi="z" data-d="2" aria-label="Tira más larga">＋</button><button class="vb" data-vi="zfit" id="viZn">Ancho normal</button></div></div>
       <div class="vi-pes">${[['v', '🎬', 'Vídeo'], ...(VM ? [['c', '🖼', 'Encima']] : []), ['t', '🔤', 'Textos'], ...(VM ? [['e', '✨', 'Efectos']] : []), ['s', '🔊', 'Sonido'], ['m', '🎵', 'Música']].map(([k, i, t]) => `<button data-vi="pista" data-p="${k}"><i>${i}</i>${t}</button>`).join('')}<button data-vi="ojos" data-p="o" aria-label="Ver o esconder pistas"><i>👁</i>Pistas</button></div><div id="viPan"></div>`;
-    ponGran(); skToques(); const mar = q('#viMar'); el_(v).d.id = 'viVid'; lineaToques(q('#viLin')); zoToques(); if(TX) txToques(q('#viTx')); recToques(q('#viRec')); desToques(q('#viDe')); marco(); panel(); ponFoto(); buscar(); [...new Set([v, ...v.tr.map(x => x.s), ...v.ca.map(x => x.s)])].forEach(s => { if(!s.foto){ el_(s); minis(s); onda(s); } }); tiempo();
+    ponGran(); skToques(); vigila(); const mar = q('#viMar'); el_(v).d.id = 'viVid'; lineaToques(q('#viLin')); zoToques(); if(TX) txToques(q('#viTx')); recToques(q('#viRec')); desToques(q('#viDe')); marco(); panel(); ponFoto(); buscar(); [...new Set([v, ...v.tr.map(x => x.s), ...v.ca.map(x => x.s)])].forEach(s => { if(!s.foto){ el_(s); minis(s); onda(s); } }); tiempo();
     const bucle = () => { if(!V || q('#viMar') !== mar) return; if(P.son) paso(v); raf = requestAnimationFrame(bucle); }; raf = requestAnimationFrame(bucle);
   }
   // Vista previa grande: se esconden los botones (B), las líneas (L) o las dos cosas. Dura hasta que se cierra la app
@@ -392,6 +392,9 @@ const Video = (() => {
   // el marco tiene la forma del vídeo principal: lo que insertes se verá igual que al guardar
   function marco(){ const v = act(), m = V && q('#viMar'); if(!v || !m) return; const W = m.parentNode.clientWidth, H = m.parentNode.clientHeight, r = v.fw && v.fh ? v.fw / v.fh : W / H, w = Math.min(W, H * r), h = w / r; Object.assign(m.style, { width:w + 'px', height:h + 'px', left:(W - w) / 2 + 'px', top:(H - h) / 2 + 'px' }); const X = q('#viTx'); if(X){ Object.assign(X.style, { width:w + 'px', height:h + 'px', left:(W - w) / 2 + 'px', top:(H - h) / 2 + 'px' }); pintaTx(); } const Z = q('#viMez'); if(Z){ Object.assign(Z.style, { width:w + 'px', height:h + 'px', left:(W - w) / 2 + 'px', top:(H - h) / 2 + 'px' }); pintaMez(); } if(P.ve && P.ve.s.foto) muestra(P.ve, true); }
   const alCambiar = () => { marco(); dibuja(); };
+  // el hueco del vídeo puede cambiar de tamaño sin que la pantalla avise (al girar el iPad, al volver a la app…): se vigila, para que la imagen no se quede con las medidas de antes y se vea a medias
+  let vigia = null;
+  function vigila(){ if(vigia) vigia.disconnect(); vigia = null; const c = V && q('#viC .vi-pant'); if(!c || typeof ResizeObserver === 'undefined') return; let w = 0, h = 0; vigia = new ResizeObserver(() => requestAnimationFrame(() => { if(!V || !c.isConnected || !c.clientWidth || (c.clientWidth === w && c.clientHeight === h)) return; w = c.clientWidth; h = c.clientHeight; alCambiar(); })); vigia.observe(c); }
   function dibujaFoto(x, W, H, t){   // foto entera sobre ella misma borrosa, o llenando la pantalla
     const i = t.s.img, k = Math.max(W / i.width, H / i.height), cubre = (c, a) => a.drawImage(i, (W - i.width * k) / 2 * c, (H - i.height * k) / 2 * c, i.width * k * c, i.height * k * c); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     if(t.s.hueco){ x.fillStyle = '#000'; x.fillRect(0, 0, W, H); return; } if(t.ll){ cubre(1, x); return; } const e = 36 / Math.max(W, H), a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = Math.max(2, Math.round(W * e)); a.height = Math.max(2, Math.round(H * e)); const ax = a.getContext('2d'); ax.imageSmoothingQuality = 'high'; cubre(a.width / W, ax); b.width = a.width * 5; b.height = a.height * 5; const bx = b.getContext('2d'); bx.imageSmoothingQuality = 'high'; bx.drawImage(a, 0, 0, b.width, b.height);
