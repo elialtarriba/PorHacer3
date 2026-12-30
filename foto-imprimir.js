@@ -200,7 +200,7 @@ const HojaFotos = (() => {
   async function imprime(){
     if(haciendo || !H.length) return; haciendo = true; const t = tapa('🖨 Preparando la hoja…'); await espera(40);
     try{ if(!window.jspdf) await cargarScript('jspdf.min.js'); const c = monta(), j = c.toDataURL('image/jpeg', .94); c.width = c.height = 1; if(j.length < 2000) throw new Error('lienzo'); const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:pap().m, orientation:O.hz ? 'landscape' : 'portrait', compress:true }), [W, A] = hoja(); d.addImage(j, 'JPEG', 0, 0, W, A); try{ d.viewerPreferences({ PrintScaling:'None' }); }catch(e){}
-      if(V){ const b = d.output('blob'); verPdf([j], b, `Fotos ${pap().n}.pdf`, { imprimir:true, horizontal:!!O.hz, medida:pap().m, papel:pap().c, pista:esWebKit() && !movil() ? `En la impresora: papel <b>${papI()}</b>, orientación <b>Vertical</b>, <b>100 %</b> y <b>sin cabeceras ni pies de página</b>${O.hz ? '. La hoja saldrá girada: es normal' : ''}` : `En la impresora elige papel <b>${papI()}</b> y <b>Tamaño real</b> o <b>100 %</b>` }); HojaFotos._ultimo = b; } }
+      if(V){ const b = d.output('blob'); verPdf([j], b, `Fotos ${pap().n}.pdf`, { imprimir:true, horizontal:!!O.hz, medida:pap().m, papel:pap().c, papelI:papI(), pista:esMacSafari() ? 'Al pulsar «🖨 Imprimir» se guarda en PDF y te digo cómo imprimirlo a su medida exacta' : `En la impresora elige papel <b>${papI()}</b> y <b>Tamaño real</b> o <b>100 %</b>` }); HojaFotos._ultimo = b; } }
     catch(e){ console.warn('Hoja:', e); nota('No se ha podido preparar la hoja en este aparato', 4500); } haciendo = false; t.remove();
   }
 

@@ -593,7 +593,7 @@ function verPdf(hojas, blob, nombre, op){
     : `<div class="vpd-top"><button class="vpd-b vpd-x" data-x aria-label="Cerrar">✕</button><b>${esc(nombre)}</b><button class="vpd-b" data-imp aria-label="Imprimir">🖨</button><button class="vpd-b vpd-g" data-g>📤 Guardar</button></div>`)
     + `
     <div class="vpd-zona"><div class="vpd-hojas">${hojas.map((h, i) => op && op.zonas ? `<div class="vpd-hoja"><img src="${h}" alt="Hoja ${i + 1}" draggable="false">${op.zonas.filter(z => z.hoja === i).map(z => `<button class="vpd-toca" data-toca="${esc(z.k)}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%" aria-label="Ver"></button>`).join('')}</div>` : `<img src="${h}" alt="Hoja ${i + 1}" draggable="false">`).join('')}</div></div>
-    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir ? 'Así saldrá en el papel. Toca «🖨 Imprimir» y elige la impresora' + (esWebKit() && !/iPhone|iPad/.test(navigator.userAgent) && navigator.maxTouchPoints < 2 ? '. Quita la marca de <b>cabeceras y pies de página</b>' : '') : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
+    <div class="vpd-pie"><button class="vpd-b" data-menos aria-label="Más pequeño">－</button><span class="vpd-n">${op && op.pista ? op.pista : op && op.imprimir && esMacSafari() ? 'Así saldrá en el papel. Al pulsar «🖨 Imprimir» te digo cómo' : op && op.imprimir ? 'Así saldrá en el papel. Toca «🖨 Imprimir» y elige la impresora' : `${hojas.length} ${hojas.length === 1 ? 'hoja' : 'hojas'} · 🤏 dos dedos para ampliar`}</span><button class="vpd-b" data-mas aria-label="Más grande">＋</button></div>`;
   document.body.appendChild(v);
   const zonaImp = prepararImpresion(hojas, nombre, op && op.horizontal, op && op.medida);   // V20.20: listo para imprimir al momento
   const zona = $('.vpd-zona', v), hs = $('.vpd-hojas', v); let k = 1;
@@ -615,10 +615,17 @@ function verPdf(hojas, blob, nombre, op){
   const cerrarV = () => { v.remove(); document.removeEventListener('keydown', tecla); zonaImp.quitar(); };
   // V23.1: los avisos van dentro de la vista previa (el toast quedaba tapado por detrás)
   const aviso = (t, bt, hace) => { let a = $('.vpd-av', v); if(a) a.remove(); a = document.createElement('div'); a.className = 'vpd-av'; a.setAttribute('role', 'status'); a.style.cssText = 'flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff1c9;color:#2a2000;font-size:15px;font-weight:700;line-height:1.4'; a.innerHTML = `<span style="flex:1">${t}</span>${bt ? `<button class="vpd-b vpd-g" data-av>${bt}</button>` : ''}<button class="vpd-b" data-avx aria-label="Cerrar el aviso">✕</button>`; v.insertBefore(a, $('.vpd-pie', v)); a.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); a.remove(); if('av' in b.dataset) hace(); }); };
+  const desdeAqui = async () => { if(!await zonaImp.imprimir() && v.isConnected) aviso('¿No ha salido la ventana de imprimir? Guarda el PDF, ábrelo con <b>Vista Previa</b> y pulsa <b>Archivo › Imprimir</b>.', '📤 Guardar el PDF', guardaPc); };
+  /* V24.5 · En el Mac, Safari sube la hoja unos 14 mm al imprimir (22 con cabeceras y pies) y la corta por arriba: no hace caso de los márgenes de la página, y desde aquí no se puede cambiar.
+     Vista Previa sí respeta el tamaño y el sitio del PDF. Por eso ahí «Imprimir» guarda el PDF y dice los pasos. El nombre lleva la hora, para no abrir uno viejo. */
+  const porVistaPrevia = () => {
+    const h = new Date(), n = nombre.replace(/\.pdf$/i, '') + ' ' + h.getHours() + '-' + String(h.getMinutes()).padStart(2, '0') + '-' + String(h.getSeconds()).padStart(2, '0') + '.pdf'; descargar(blob, n);
+    aviso(`<b>En el Mac se imprime desde Vista Previa</b>: Safari corta la hoja por arriba.<br>1. El PDF ya está en <b>Descargas</b>: «${esc(n)}». Ábrelo con doble clic.<br>2. Pulsa <b>⌘ P</b> y elige el papel${op && op.papelI ? ' <b>' + op.papelI + '</b>' : ''}.<br>3. En la escala, deja <b>100 %</b>, no «Ajustar», y pulsa Imprimir.`, 'Imprimir desde aquí igualmente', desdeAqui); const b = $('.vpd-av [data-av]', v); if(b) b.classList.remove('vpd-g');
+  };
   // guardar en el ordenador: si el navegador sabe preguntar dónde (Chrome, Edge), lo pregunta; Safari, Firefox y la app del Dock no dejan preguntar: va a Descargas
   const guardaPc = async () => {
     if(window.showSaveFilePicker){ try{ const h = await showSaveFilePicker({ suggestedName:nombre, types:[{ description:'PDF', accept:{ 'application/pdf':['.pdf'] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); aviso(`✅ Guardado: «${esc(h.name)}»`); return; }catch(err){ if(err.name === 'AbortError') return; console.warn('PDF:', err); } }
-    descargar(blob, nombre); aviso(`✅ «${esc(nombre)}» está en tu carpeta <b>Descargas</b>.<br><small>Para elegir tú la carpeta: pulsa «Imprimir» y, en la ventana que sale, <b>PDF › Guardar como PDF</b>.</small>`);
+    descargar(blob, nombre); aviso(`✅ «${esc(nombre)}» está en tu carpeta <b>Descargas</b>.<br><small>Ábrelo con doble clic para verlo, imprimirlo o guardarlo en otra carpeta.</small>`);
   };
   const tecla = e => { if(e.key === 'Escape') cerrarV(); };
   document.addEventListener('keydown', tecla);
@@ -634,7 +641,7 @@ function verPdf(hojas, blob, nombre, op){
       if(ios && navigator.canShare && navigator.canShare({ files:[file] })){
         toast('🖨 En la hoja que sale, baja y toca «Imprimir»', null, null, 5000);
         try{ await navigator.share({ files:[file] }); }catch(err){ if(err.name !== 'AbortError') aviso('No se ha podido abrir la hoja de Compartir. Pulsa «📤» para guardar el PDF y ábrelo para imprimirlo.'); }
-      } else if(!await zonaImp.imprimir() && v.isConnected) aviso('¿No ha salido la ventana de imprimir? Guarda el PDF, ábrelo con <b>Vista Previa</b> y pulsa <b>Archivo › Imprimir</b>.', '📤 Guardar el PDF', guardaPc);
+      } else if(esMacSafari()) porVistaPrevia(); else desdeAqui();
     }
     else if('g' in b.dataset){
       const file = new File([blob], nombre, { type:'application/pdf' });
@@ -654,6 +661,8 @@ function verPdf(hojas, blob, nombre, op){
      – si lo que se imprime es más ancho que 1,25 veces el papel (en puntos), lo encoge hasta que quepa;
      – si es más estrecho, lo imprime a 0,8 puntos por píxel en vez de 0,75: un 6,67 % más grande.
    Por eso ahí todo va multiplicado por 0,9375 (0,75 / 0,8) y siempre de pie: la hoja horizontal se gira. Así mide lo mismo en cualquier papel que sea igual o más ancho que la hoja. */
+// Safari en el Mac, también la app puesta en el Dock (no el iPad, que dice ser un Mac pero tiene pantalla táctil)
+const esMacSafari = () => esWebKit() && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
 const esWebKit = () => /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Android/.test(navigator.userAgent);
 function prepararImpresion(hojas, nombre, horizontal, medida){   // medida = [ancho, alto] del papel en vertical, en mm. Sin ella, DIN A4
   const wk = esWebKit(), hz = !!horizontal, gira = wk && hz, [PA, PH] = medida || [210, 297], pg = medida ? `${hz && !gira ? PH : PA}mm ${hz && !gira ? PA : PH}mm` : `A4 ${hz && !gira ? 'landscape' : 'portrait'}`, k = wk ? .9375 : 1, mm = v => (v * k).toFixed(3) + 'mm', tit = String(nombre || 'PorHacer3').replace(/\.pdf$/i, '');
