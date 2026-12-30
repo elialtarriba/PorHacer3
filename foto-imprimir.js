@@ -1,4 +1,4 @@
-/* PorHacer3 · foto-imprimir.js (V23) — «🖨 Imprimir» del botón Foto: una hoja (DIN A4, DIN A5 o foto de 15 × 10 cm, desde la V24.2) en la que se ponen fotos con su medida en centímetros, se copian, se pegan y se imprimen (o se guardan en PDF).
+/* PorHacer3 · foto-imprimir.js (V23) — «🖨 Imprimir» del botón Foto: una hoja (DIN A4, A5, A6 o foto de 15 × 10 cm) en la que se ponen fotos con su medida en centímetros, se copian, se pegan y se imprimen (o se guardan en PDF).
    Todo va en milímetros sobre la hoja. H = lo que hay puesto: { id, im (qué foto), x, y, w, h, g (cuartos de vuelta), lib (1 = medida libre, sin seguir la forma de la foto), mod:'rec' (recorta) | 'est' (estira), enc (qué parte se ve al recortar, 0 a 100), fijo }.
    IM = las fotos: { c:lienzo entero, m:lienzo pequeño para la pantalla }. Copiar no repite la foto en la memoria. La hoja se vacía al salir de Foto (Foto.fuera llama a vacia()).
    Guardar (V24.3): un .eliF de tipo «hoja», con cada foto entera una sola vez y la lista H. guarda() y abreEli().
@@ -11,7 +11,7 @@ const HojaFotos = (() => {
   let V = null, H = [], IM = new Map(), sel = null, clip = null, des = [], uid = 1, clave = '', pend = false, haciendo = false, tecla = null, pega = null, _tp = 0, nomH = '';
   const PR = () => typeof Proyectos === 'undefined' ? null : Proyectos, e_ = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   // papeles: [ancho, alto] en vertical, en mm · mar = margen al que no llegan muchas impresoras (las de fotos llegan más al borde)
-  const PAP = { a4:{ t:'DIN A4', n:'DIN A4', c:'A4', m:[210, 297], mar:5 }, a5:{ t:'DIN A5', n:'DIN A5', c:'A5', m:[148, 210], mar:5 }, f15:{ t:'Foto 15 × 10', n:'15x10', c:'', m:[100, 150], mar:3 } }, pap = () => PAP[O.pap] || PAP.a4, mar = () => pap().mar;
+  const PAP = { a4:{ t:'DIN A4', n:'DIN A4', c:'A4', m:[210, 297], mar:5 }, a5:{ t:'DIN A5', n:'DIN A5', c:'A5', m:[148, 210], mar:5 }, a6:{ t:'DIN A6', n:'DIN A6', c:'A6', m:[105, 148], mar:3 }, f15:{ t:'Foto 15 × 10', n:'15x10', c:'', m:[100, 150], mar:3 } }, pap = () => PAP[O.pap] || PAP.a4, mar = () => pap().mar;
   const vis = { s:1, x:0, y:0, min:1, dp:1 };
   const q = s => V.querySelector(s), lim = (v, a, b) => Math.max(a, Math.min(b, v)), nota = (t, ms) => toast(t, null, null, ms || 3000), hoja = () => { const [a, b] = pap().m; return O.hz ? [b, a] : [a, b]; }, el = () => H.find(i => i.id === sel) || null;
   const cm = mm => String(+(mm / 10).toFixed(1)).replace('.', ','), espera = ms => new Promise(r => setTimeout(r, ms)), lienzo = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -130,7 +130,7 @@ const HojaFotos = (() => {
   function avisos(){ const i = el(), a = [], [W, A] = hoja(), e = .2; if(!i) return ''; const f = IM.get(i.im).c, t = trozo(i, f), pp = Math.min(t.s[2] / t.a, t.s[3] / t.b) * 25.4; if(pp < 120) a.push('A este tamaño puede salir borrosa: la foto es pequeña.'); if(H.some(z => z !== i && i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e)) a.push('Está montada encima de otra foto.'); if(i.x < mar() - e || i.y < mar() - e || i.x + i.w > W - mar() + e || i.y + i.h > A - mar() + e) a.push('Pasa de la línea de puntos: muchas impresoras no llegan al borde del papel.'); return a.map(t => '⚠️ ' + t).join('<br>'); }
   function panel(){
     if(!V) return; const Q = q('#fhQ'), i = el(), y = Q.scrollTop, c = clip, no = i && i.fijo, chip = (w, h) => i && Math.abs(i.w - w) < .3 && Math.abs(i.h - h) < .3;
-    const cab = q('h2'); if(cab) cab.textContent = '🖨 Imprimir en ' + pap().t.replace('Foto ', ''); let h = `<h4 style="margin-top:0">Tamaño del papel</h4>${op('pap', O.pap, Object.entries(PAP).map(([k, p]) => [k, p.t]))}<div style="height:9px"></div><button class="b an${H.length ? '' : ' pri'}" data-h="mas">＋ Añadir fotos</button>`;
+    const cab = q('h2'); if(cab) cab.textContent = '🖨 Imprimir en ' + pap().t.replace('Foto ', ''); let h = `<h4 style="margin-top:0">Tamaño del papel</h4>${op('pap', O.pap, Object.entries(PAP).map(([k, p]) => [k, p.t.replace('DIN ', '')]))}<div style="height:9px"></div><button class="b an${H.length ? '' : ' pri'}" data-h="mas">＋ Añadir fotos</button>`;
     if(H.length) h += `<div class="g3"><button class="b" data-h="copia"${i ? '' : ' disabled'}>⧉ Copiar</button><button class="b" data-h="pega"${c ? '' : ' disabled'}>📋 Pegar</button><button class="b" data-h="llena"${i || c ? '' : ' disabled'}>▦ Llenar la hoja</button></div>`;
     if(i){ const r = forma(i), corta = i.lib && Math.abs(i.w / i.h / r - 1) > .005;
       h += `<div class="s"><h4>Medida en centímetros</h4><div class="me"><label>Ancho<input type="text" inputmode="decimal" autocomplete="off" data-m="w" value="${cm(i.w)}"${no ? ' disabled' : ''}></label><button data-h="junto" aria-label="${i.lib ? 'Medida libre. Volver a la forma de la foto' : 'Sigue la forma de la foto. Poner ancho y alto por separado'}"${no ? ' disabled' : ''}>${i.lib ? '🔓' : '🔒'}</button><label>Alto<input type="text" inputmode="decimal" autocomplete="off" data-m="h" value="${cm(i.h)}"${no ? ' disabled' : ''}></label></div>
@@ -151,7 +151,7 @@ const HojaFotos = (() => {
     if(haciendo) return; const i = el();
     if(k === 'mas') q('#fhIn').click(); else if(k === 'abre') q('#fhEl').click(); else if(k === 'guarda') guarda(); else if(k === 'copia') copiar(); else if(k === 'pega') pegar(); else if(k === 'llena') llenar(); else if(k === 'quita') quitar(); else if(k === 'deshacer') deshacer(); else if(k === 'imprime') imprime(); else if(k === 'sale') cierra();
     else if(k === 'z+' || k === 'z-'){ const z = q('#fhZ'); acerca(k === 'z+' ? 1.5 : 1 / 1.5, z.clientWidth / 2, z.clientHeight / 2); } else if(k === 'z0') encaja();
-    else if(k === 'pap'){ if(v === O.pap || !PAP[v]) return; apunta(); O.pap = v; if(!H.length) O.hz = v === 'f15' ? 1 : 0; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'hz'){ if(+v === O.hz) return; apunta(); O.hz = +v; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'sep' || k === 'linea'){ O[k] = +v; guardaO(); panel(); pronto(); }
+    else if(k === 'pap'){ if(v === O.pap || !PAP[v]) return; apunta(); O.pap = v; if(!H.length) O.hz = /f15|a6/.test(v) ? 1 : 0; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'hz'){ if(+v === O.hz) return; apunta(); O.hz = +v; guardaO(); recoloca(); panel(); encaja(); } else if(k === 'sep' || k === 'linea'){ O[k] = +v; guardaO(); panel(); pronto(); }
     else if(k === 'vacia'){ apunta(); H = []; sel = null; clip = null; panel(); pronto(); nota('Hoja vacía. Con «Deshacer» vuelve todo'); }
     else if(!i) return; else if(k === 'fija'){ apunta(); i.fijo = i.fijo ? 0 : 1; panel(); pronto(); }
     else if(k === 'gira'){ apunta(); const cx = i.x + i.w / 2, cy = i.y + i.h / 2, [W, A] = hoja(); const m = mar() - .1, bien = i.x >= m && i.y >= m && i.x + i.w <= W - m && i.y + i.h <= A - m; i.g = (i.g + 1) % 4; [i.w, i.h] = [i.h, i.w]; const z = Math.min(1, W / i.w, A / i.h); i.w *= z; i.h *= z; if(z < 1) i.fijo = 0; i.x = cx - i.w / 2; i.y = cy - i.h / 2; dentro(i); if(bien){ const M = mar(); if(i.w <= W - M * 2) i.x = lim(i.x, M, W - M - i.w); if(i.h <= A - M * 2) i.y = lim(i.y, M, A - M - i.h); } panel(); pronto(); }
@@ -161,7 +161,7 @@ const HojaFotos = (() => {
     else if(k === 'todo'){ apunta(); const [W, A] = hoja(); i.lib = 1; mide(i, W, A); i.x = i.y = 0; panel(); pronto(); }
   }
   // al cambiar de medida de golpe: si ahora pisa a otra foto o se sale, se busca otro sitio
-  function suSitio(i){ dentro(i); const [W, A] = hoja(), e = .2, o = H.filter(z => z !== i), choca = o.some(z => i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e); if(!choca && i.x + i.w <= W - mar() + e && i.y + i.h <= A - mar() + e) return; const t = H; H = o; const z = hueco(i.w, i.h); H = t; if(z) [i.x, i.y] = z; }
+  function suSitio(i){ dentro(i); const [W, A] = hoja(), e = .2, o = H.filter(z => z !== i), choca = o.some(z => i.x < z.x + z.w - e && i.x + i.w > z.x + e && i.y < z.y + z.h - e && i.y + i.h > z.y + e); if(!choca && i.x >= Math.min(mar(), (W - i.w) / 2) - e && i.y >= Math.min(mar(), (A - i.h) / 2) - e && i.x + i.w <= W - mar() + e && i.y + i.h <= A - mar() + e) return; const t = H; H = o; const z = hueco(i.w, i.h); H = t; if(z) [i.x, i.y] = z; }
   // al girar la hoja: las que se salen se ponen en un hueco
   function recoloca(){ const [W, A] = hoja(), l = H; H = l.filter(i => i.x + i.w <= W + .1 && i.y + i.h <= A + .1); let mal = 0; l.filter(i => !H.includes(i)).forEach(i => { const k = Math.min(1, W / i.w, A / i.h); if(k < 1){ i.w *= k; i.h *= k; i.fijo = 0; } const z = hueco(i.w, i.h); if(z) [i.x, i.y] = z; else { dentro(i); mal++; } H.push(i); });
     if(mal){ const t = H; H = []; const n = []; for(const i of l){ const z = hueco(i.w, i.h); if(!z) break; const c = { ...i, x:z[0], y:z[1] }; n.push(c); H.push(c); } if(n.length === l.length) mal = 0; else H = t; }   // si poniéndolas todas otra vez caben, mejor
@@ -200,14 +200,15 @@ const HojaFotos = (() => {
   async function imprime(){
     if(haciendo || !H.length) return; haciendo = true; const t = tapa('🖨 Preparando la hoja…'); await espera(40);
     try{ if(!window.jspdf) await cargarScript('jspdf.min.js'); const c = monta(), j = c.toDataURL('image/jpeg', .94); c.width = c.height = 1; if(j.length < 2000) throw new Error('lienzo'); const { jsPDF } = window.jspdf, d = new jsPDF({ unit:'mm', format:pap().m, orientation:O.hz ? 'landscape' : 'portrait', compress:true }), [W, A] = hoja(); d.addImage(j, 'JPEG', 0, 0, W, A); try{ d.viewerPreferences({ PrintScaling:'None' }); }catch(e){}
-      if(V){ const b = d.output('blob'); verPdf([j], b, `Fotos ${pap().n}.pdf`, { imprimir:true, horizontal:!!O.hz, medida:pap().m, papel:pap().c, pista:O.pap === 'a4' ? 'Para que mida lo que has puesto, elige <b>Tamaño real</b> o <b>100 %</b> en la impresora' : `En la impresora elige papel <b>${O.pap === 'a5' ? 'A5' : '10 × 15 cm'}</b> y <b>Tamaño real</b> o <b>100 %</b>` }); HojaFotos._ultimo = b; } }
+      if(V){ const b = d.output('blob'); verPdf([j], b, `Fotos ${pap().n}.pdf`, { imprimir:true, horizontal:!!O.hz, medida:pap().m, papel:pap().c, pista:esWebKit() && !movil() ? `En la impresora: papel <b>${papI()}</b>, orientación <b>Vertical</b>, <b>100 %</b> y <b>sin cabeceras ni pies de página</b>${O.hz ? '. La hoja saldrá girada: es normal' : ''}` : `En la impresora elige papel <b>${papI()}</b> y <b>Tamaño real</b> o <b>100 %</b>` }); HojaFotos._ultimo = b; } }
     catch(e){ console.warn('Hoja:', e); nota('No se ha podido preparar la hoja en este aparato', 4500); } haciendo = false; t.remove();
   }
 
   /* ---------- Entrar y salir ---------- */
+  const papI = () => ({ a4:'A4', a5:'A5', a6:'A6', f15:'10 × 15 cm' })[O.pap] || 'A4';
   // una foto o un lienzo con su medida, y la hoja vacía: si mide justo como un papel, ese; si no cabe en el que hay, el primero en el que quepa
   function paraEsta(M){
-    const g = Math.max(...M), p = Math.min(...M), justo = Object.keys(PAP).find(k => Math.abs(PAP[k].m[0] - p) < 1 && Math.abs(PAP[k].m[1] - g) < 1), cabe = k => p <= PAP[k].m[0] + .5 && g <= PAP[k].m[1] + .5; if(justo) O.pap = justo; else if(!cabe(O.pap)) O.pap = ['f15', 'a5', 'a4'].find(cabe) || 'a4';
+    const g = Math.max(...M), p = Math.min(...M), justo = Object.keys(PAP).find(k => Math.abs(PAP[k].m[0] - p) < 1 && Math.abs(PAP[k].m[1] - g) < 1), cabe = k => p <= PAP[k].m[0] + .5 && g <= PAP[k].m[1] + .5; if(justo) O.pap = justo; else if(!cabe(O.pap)) O.pap = ['f15', 'a6', 'a5', 'a4'].find(cabe) || 'a4';
     const [W, A] = hoja(); if(M[0] > W + .5 || M[1] > A + .5 || justo) O.hz = M[0] > M[1] ? 1 : 0; guardaO();
   }
   // f = la foto que hay abierta en Foto: { c, k (cuál es), mm }. Si ya está puesta, no se repite
