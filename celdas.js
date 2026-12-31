@@ -401,7 +401,7 @@ const Celdas = {
   },
   async entregar(blob, nom){
     try{ const f = new File([blob], nom, { type:blob.type });
-      if(navigator.canShare && navigator.canShare({ files:[f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)){ await navigator.share({ files:[f] }); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
+      if(navigator.canShare && navigator.canShare({ files:[f] }) && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)))){ await navigator.share({ files:[f] }); return; } }catch(e){ if(e && e.name === 'AbortError') return; }
     descargar(blob, nom);
   },
   // hasta dónde llega lo que hay (celdas con algo y figuras), en píxeles de la hoja

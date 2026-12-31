@@ -1223,7 +1223,7 @@ const Escribir = {
     const archivo = nom + '.docx';
     try{
       const f = new File([blob], archivo, { type:blob.type });
-      if(navigator.canShare && navigator.canShare({ files:[f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)){
+      if(navigator.canShare && navigator.canShare({ files:[f] }) && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)))){
         await navigator.share({ files:[f] }); this.quitarGuardado(d, archivo); return true; }   // solo el archivo (con «title» el iPhone guardaba también un .txt)
     }catch(e){ if(e && e.name === 'AbortError'){ toast('No se ha guardado: el escrito sigue aquí'); return false; } }
     descargar(blob, archivo); this.quitarGuardado(d, archivo); return true;

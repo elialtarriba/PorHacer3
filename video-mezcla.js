@@ -79,7 +79,7 @@ const VMezcla = (() => {
       x.globalCompositeOperation = 'source-over'; },
     acerca(x, W, H, f, t, p){ const k = 1 + .75 * f * p, c = copia(x, W, H); x.imageSmoothingQuality = 'high'; x.drawImage(c, (W - W * k) / 2, (H - H * k) / 2, W * k, H * k); }
   };
-  const ini = e => e.todo ? 0 : e.en, fin = (e, tot) => e.todo ? tot : Math.min(tot, e.en + e.dur), activo = (e, t, tot) => t >= ini(e) - .001 && t < fin(e, tot);
+  const ini = e => e.todo ? 0 : e.en, fin = (e, tot) => e.todo ? tot : Math.min(tot, e.en + e.dur), activo = (e, t, tot) => t >= ini(e) - .001 && (t < fin(e, tot) || (t >= tot - .02 && fin(e, tot) >= tot - .001));   // con la raya justo al final del vídeo, el efecto que llega hasta el final sigue puesto
   function efectos(x, W, H, l, t, tot, obj){ if(l.some(e => e.ef === 'destello')) l = [...l.filter(e => e.ef !== 'destello'), ...l.filter(e => e.ef === 'destello')];   // los destellos, siempre donde se han puesto
     for(const e of l){ if(e.ef === 'subt'){ if(activo(e, t, tot)){ x.save(); borraSub(x, W, H, e, t); x.restore(); } continue; } const luces = e.ef === 'luz' || e.ef === 'halo'; if(!activo(e, t, tot) || (!HAZ[e.ef] && !(luces && VZ))) continue; const a = ini(e), b = fin(e, tot), s = e.ef === 'acerca' || e.ef === 'aleja' ? 1 : Math.min(1, e.todo ? 1 : Math.min((t - a) / .25 + .15, (b - t) / .25 + .15)), p = (t - a) / Math.max(.1, b - a), M = e.fo === 'obj' ? obj && obj(e) : null; if(e.fo === 'obj' && !M) continue; x.save(); if(luces) luz(x, W, H, e, e.f * s, t - a, M); else if(e.fo && VZ) enZona(x, W, H, e, e.f * s, t - a, p, M); else HAZ[e.ef](x, W, H, e.f * s, t - a, p, e); x.restore(); } }
   // El efecto, solo en la parte señalada: se hace en un lienzo aparte y se recorta con su forma

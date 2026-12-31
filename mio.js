@@ -428,7 +428,7 @@ async function guardarFoto(src, nombre){
     const blob = await (await fetch(src)).blob(), ext = /png/.test(blob.type) ? 'png' : 'jpg';
     const nom = (String(nombre || 'foto').replace(/[\\/:*?"<>|]/g, '').trim() || 'foto') + '.' + ext;
     const f = new File([blob], nom, { type:blob.type || 'image/jpeg' });
-    if(navigator.canShare && navigator.canShare({ files:[f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)){
+    if(navigator.canShare && navigator.canShare({ files:[f] }) && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)))){
       try{ await navigator.share({ files:[f] }); }catch(e){} return; }
     descargar(blob, nom); toast('⬇️ Foto guardada');
   }catch(e){ console.warn(e); toast('⚠️ No se ha podido guardar la foto'); }
