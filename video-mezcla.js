@@ -23,6 +23,39 @@ const VMezcla = (() => {
     const m = copia(x, W, H); for(let i = 0; i < 7; i++) if(az(n * 7 + i) < .3 + f * .6){ const Y = az(n * 3 + i * 5) * H, h = Math.max(2, H * (.015 + az(n + i * 9) * .07)), k = (az(n * 5 + i) - .5) * W * .22 * f; x.drawImage(m, 0, Y, W, h, k, Y, W, h); }
     x.fillStyle = `rgba(0,0,0,${.13 * f})`; const p = Math.max(2, Math.round(H / 130)); for(let Y = 0; Y < H; Y += p * 2) x.fillRect(0, Y, W, p);
   }
+  /* Borrar subtítulos (V24.6). Efecto { ef:'subt', fo:'rec', x, y, w, h, mod:'letras' | 'nube' | 'franja', col }
+     «letras»: dentro del recuadro busca las letras blancas o amarillas, con su borde negro, y rellena su hueco desde los bordes hacia dentro con lo que hay alrededor.
+     Se calcula como mucho a 720 de lado corto. AC recuerda dónde había letras en las imágenes de justo antes, para que no parpadee. */
+  const AC = new WeakMap(), SQ = {};
+  function buscaLetras(D, w, h, u, m){
+    const N = w * h, A = new Uint8Array(N), et = new Uint8Array(N), pila = new Int32Array(N), osc = i => D[i] < 75 && D[i + 1] < 75 && D[i + 2] < 75; let hay = 0; m.fill(0);
+    for(let p = 0, i = 0; p < N; p++, i += 4){ const R = D[i], G = D[i + 1], B = D[i + 2], mn = Math.min(R, G, B), mx = Math.max(R, G, B); if((mn > 150 && mx - mn < 46) || (R > 160 && G > 150 && Math.abs(R - G) < 60 && G - B > 60)) A[p] = 1; }
+    const altoM = 74 * u, anchoM = 300 * u, k = Math.max(2, Math.round(3 * u));
+    for(let q = 0; q < N; q++){ if(!A[q] || et[q]) continue; let n = 0, a = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; pila[n++] = q; et[q] = 1;
+      while(a < n){ const p = pila[a++], X = p % w, Y = p / w | 0; if(X < x0) x0 = X; if(X > x1) x1 = X; if(Y < y0) y0 = Y; if(Y > y1) y1 = Y; for(let dy = -1; dy < 2; dy++) for(let dx = -1; dx < 2; dx++){ const a1 = X + dx, b1 = Y + dy; if(a1 < 0 || b1 < 0 || a1 >= w || b1 >= h) continue; const z = b1 * w + a1; if(A[z] && !et[z]){ et[z] = 1; pila[n++] = z; } } }
+      if(y1 - y0 > altoM || x1 - x0 > anchoM || n < 3) continue; let t = 0, o = 0;   // ¿tiene borde oscuro alrededor?
+      for(let j = 0; j < n; j++){ const p = pila[j], X = p % w, Y = p / w | 0; for(const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]){ const a1 = X + dx, b1 = Y + dy; if(a1 < 0 || b1 < 0 || a1 >= w || b1 >= h) continue; const z = b1 * w + a1; if(A[z]) continue; t++; let s = osc(z * 4); if(!s && k > 1){ const y = (Y + Math.sign(dy) * (k - 1)) * w + X + Math.sign(dx) * (k - 1); s = osc(y * 4); } if(s) o++; } }
+      if(!t || o / t < .4) continue; hay += n; for(let j = 0; j < n; j++) m[pila[j]] = 1; } return hay;
+  }
+  function borraSub(x, W, H, e, t){
+    const mod = e.mod || 'letras', X = Math.max(0, Math.floor(e.x * W)), Y = Math.max(0, Math.floor(e.y * H)), rw = Math.min(W, Math.ceil((e.x + e.w) * W)) - X, rh = Math.min(H, Math.ceil((e.y + e.h) * H)) - Y; if(rw < 4 || rh < 4) return;
+    if(mod === 'franja'){ x.fillStyle = e.col || '#000000'; x.fillRect(X, Y, rw, rh); return; } if(mod === 'nube'){ if(VZ) enZona(x, W, H, { ...e, ef:'borroso', bsu:.3 }, .7, 0, 0, null); return; }
+    const co = Math.min(W, H), q = Math.min(1, 720 / co), u = co * q / 720, pa = Math.ceil(12 * u / q), X0 = Math.max(0, X - pa), Y0 = Math.max(0, Y - pa), aw = Math.min(W, X + rw + pa) - X0, ah = Math.min(H, Y + rh + pa) - Y0, w = Math.max(4, Math.round(aw * q)), h = Math.max(4, Math.round(ah * q)), N = w * h;
+    const c = SQ.c || (SQ.c = document.createElement('canvas')); if(c.width !== w || c.height !== h){ c.width = w; c.height = h; } const y = SQ.y || (SQ.y = c.getContext('2d', { willReadFrequently:true })); y.imageSmoothingQuality = 'high'; y.globalCompositeOperation = 'copy'; y.drawImage(x.canvas, X0, Y0, aw, ah, 0, 0, w, h); y.globalCompositeOperation = 'source-over';
+    const im = y.getImageData(0, 0, w, h), D = im.data, k = [w, h, e.x, e.y].join(), m = new Uint8Array(N), hay = buscaLetras(D, w, h, u, m), ix = Math.round((X - X0) * q), iy = Math.round((Y - Y0) * q), fx = ix + Math.round(rw * q), fy = iy + Math.round(rh * q);
+    let a = AC.get(e); if(!a || a.k !== k || Math.abs(t - a.t) > .25) a = { k, m:new Uint8Array(N) }; else if(hay){ let dos = 0, antes = 0; for(let i = 0; i < N; i++) if(a.m[i]){ antes++; if(m[i]) dos++; } if(antes && dos < .4 * Math.min(antes, hay)) a.m.fill(0); } if(t !== a.t) for(let i = 0; i < N; i++) if(a.m[i]) a.m[i]--; a.t = t; for(let i = 0; i < N; i++) if(m[i]) a.m[i] = 6; AC.set(e, a);
+    // la letra, con su borde y un poco más, solo dentro del recuadro
+    const R = Math.max(3, Math.round(5.5 * u + .4)), M = new Uint8Array(N), dis = []; for(let j = -R; j <= R; j++) for(let i = -R; i <= R; i++) if(i * i + j * j <= R * R + 1) dis.push([i, j]); let n = 0;
+    for(let p = 0; p < N; p++) if(a.m[p]){ const A = p % w, B = p / w | 0; if(A && B && A < w - 1 && B < h - 1 && a.m[p - 1] && a.m[p + 1] && a.m[p - w] && a.m[p + w]){ if(!M[p]){ M[p] = 1; n++; } continue; } for(const [i, j] of dis){ const c1 = A + i, d1 = B + j; if(c1 < ix || d1 < iy || c1 >= fx || d1 >= fy) continue; const z = d1 * w + c1; if(!M[z]){ M[z] = 1; n++; } } } if(!n) return;
+    // de fuera hacia dentro, por capas: cada punto es la mezcla de los que ya se saben, con más peso los más cercanos y los de fuera
+    const capa_ = new Int32Array(N), L = 5, ve = []; for(let j = -L; j <= L; j++) for(let i = -L; i <= L; i++){ const d = i * i + j * j; if(d && d <= L * L) ve.push([i, j, 1 / (d * Math.sqrt(d))]); } let f = [], nv = 1; for(let p = 0; p < N; p++) if(M[p]){ const A = p % w; if((A && !M[p - 1]) || (A < w - 1 && !M[p + 1]) || (p >= w && !M[p - w]) || (p < N - w && !M[p + w])) { f.push(p); capa_[p] = 1; } }
+    while(f.length){ const sale = []; for(const p of f){ const A = p % w, B = p / w | 0; let s = 0, r = 0, g = 0, b = 0; for(const [i, j, pe] of ve){ const c1 = A + i, d1 = B + j; if(c1 < 0 || d1 < 0 || c1 >= w || d1 >= h) continue; const z = d1 * w + c1; if(M[z] && (!capa_[z] || capa_[z] >= nv)) continue; const v = pe / (1 + .3 * capa_[z]), o = z * 4; s += v; r += D[o] * v; g += D[o + 1] * v; b += D[o + 2] * v; } if(!s) continue; const o = p * 4; D[o] = r / s; D[o + 1] = g / s; D[o + 2] = b / s; }
+      nv++; for(const p of f){ const A = p % w; for(const z of [A ? p - 1 : -1, A < w - 1 ? p + 1 : -1, p - w, p + w]) if(z >= 0 && z < N && M[z] && !capa_[z]){ capa_[z] = nv; sale.push(z); } } f = sale; }
+    // se suaviza lo rellenado y se devuelve solo eso
+    for(let v = 0; v < 2; v++){ const C = D.slice(); for(let p = 0; p < N; p++){ if(!M[p]) continue; const A = p % w, B = p / w | 0; if(!A || !B || A === w - 1 || B === h - 1) continue; const o = p * 4; for(let i = 0; i < 3; i++) D[o + i] = (C[o + i] * 4 + (C[o + i - 4] + C[o + i + 4] + C[o + i - w * 4] + C[o + i + w * 4]) * 2 + C[o + i - w * 4 - 4] + C[o + i - w * 4 + 4] + C[o + i + w * 4 - 4] + C[o + i + w * 4 + 4]) / 16; } }
+    for(let p = 0; p < N; p++) D[p * 4 + 3] = M[p] ? 255 : 0; if(q < 1) for(let p = w; p < N - w; p++) if(!M[p] && (M[p - 1] || M[p + 1] || M[p - w] || M[p + w])) D[p * 4 + 3] = 255;
+    y.putImageData(im, 0, 0); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h, X0, Y0, aw, ah);
+  }
   let ZN = 0;   // ancho de la imagen entera cuando el efecto se pone solo en una parte
   const HAZ = {
     byn(x, W, H, f){ f = Math.min(1, f * 1.5); tinta(x, W, H, 'saturation', '#808080', f); encima(x, W, H, copia(x, W, H), 'soft-light', .35 * f); },
@@ -47,7 +80,7 @@ const VMezcla = (() => {
   };
   const ini = e => e.todo ? 0 : e.en, fin = (e, tot) => e.todo ? tot : Math.min(tot, e.en + e.dur), activo = (e, t, tot) => t >= ini(e) - .001 && t < fin(e, tot);
   function efectos(x, W, H, l, t, tot, obj){ if(l.some(e => e.ef === 'destello')) l = [...l.filter(e => e.ef !== 'destello'), ...l.filter(e => e.ef === 'destello')];   // los destellos, siempre donde se han puesto
-    for(const e of l){ const luces = e.ef === 'luz' || e.ef === 'halo'; if(!activo(e, t, tot) || (!HAZ[e.ef] && !(luces && VZ))) continue; const a = ini(e), b = fin(e, tot), s = e.ef === 'acerca' || e.ef === 'aleja' ? 1 : Math.min(1, e.todo ? 1 : Math.min((t - a) / .25 + .15, (b - t) / .25 + .15)), p = (t - a) / Math.max(.1, b - a), M = e.fo === 'obj' ? obj && obj(e) : null; if(e.fo === 'obj' && !M) continue; x.save(); if(luces) luz(x, W, H, e, e.f * s, t - a, M); else if(e.fo && VZ) enZona(x, W, H, e, e.f * s, t - a, p, M); else HAZ[e.ef](x, W, H, e.f * s, t - a, p, e); x.restore(); } }
+    for(const e of l){ if(e.ef === 'subt'){ if(activo(e, t, tot)){ x.save(); borraSub(x, W, H, e, t); x.restore(); } continue; } const luces = e.ef === 'luz' || e.ef === 'halo'; if(!activo(e, t, tot) || (!HAZ[e.ef] && !(luces && VZ))) continue; const a = ini(e), b = fin(e, tot), s = e.ef === 'acerca' || e.ef === 'aleja' ? 1 : Math.min(1, e.todo ? 1 : Math.min((t - a) / .25 + .15, (b - t) / .25 + .15)), p = (t - a) / Math.max(.1, b - a), M = e.fo === 'obj' ? obj && obj(e) : null; if(e.fo === 'obj' && !M) continue; x.save(); if(luces) luz(x, W, H, e, e.f * s, t - a, M); else if(e.fo && VZ) enZona(x, W, H, e, e.f * s, t - a, p, M); else HAZ[e.ef](x, W, H, e.f * s, t - a, p, e); x.restore(); } }
   // El efecto, solo en la parte señalada: se hace en un lienzo aparte y se recorta con su forma
   function enZona(x, W, H, e, f, t, p, M){
     const c = M ? { X:M.X + M.b[0] * M.w, Y:M.Y + M.b[1] * M.h, w:(M.b[2] - M.b[0]) * M.w, h:(M.b[3] - M.b[1]) * M.h } : VZ.caja(e, W, H), su = Math.min(c.w, c.h) * .3 * (e.bsu || 0), pa = Math.ceil(su + 2), X = Math.max(0, Math.floor(c.X - pa)), Y = Math.max(0, Math.floor(c.Y - pa)), w = Math.min(W, Math.ceil(c.X + c.w + pa)) - X, h = Math.min(H, Math.ceil(c.Y + c.h + pa)) - Y; if(w < 2 || h < 2) return;
@@ -145,5 +178,5 @@ const VMezcla = (() => {
     d.onclick = e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); if('k' in b.dataset){ t = b.dataset.k; caja.querySelectorAll('[data-k]').forEach(z => z.classList.toggle('on', z === b)); if(/^columna/.test(t) && s === 1 && !o){ s = 1.5; r.value = s; r.oninput(); } if((t === 'puzle' || t === 'humo' || t === 'difu') && !o && s < 2){ s = 2; r.value = s; r.oninput(); } foto(); if(esZ() && !zo.hidden) zo.scrollIntoView({ block:'center', behavior:'smooth' }); return; } if('cen' in b.dataset){ pto.x = pto.y = .5; marca(); return; } d.remove(); if('no' in b.dataset) return; ok(t ? { t, d:s, ...(esZ() ? { x:pto.x, y:pto.y } : {}) } : null, 'todos' in b.dataset); };
   }
   const nombre = (l, k) => (l.find(z => z[0] === k) || ['', ''])[1];
-  return { EF, TRA, MAR, CSS, efectos, transicion, capa, activo, ini, fin, eligeEfecto, eligeTransicion, nomEf:k => nombre(EF, k), nomTra:k => nombre(TRA, k) };
+  return { EF, TRA, MAR, CSS, efectos, transicion, capa, activo, ini, fin, eligeEfecto, eligeTransicion, nomEf:k => k === 'subt' ? 'Borrar subtítulos' : nombre(EF, k), nomTra:k => nombre(TRA, k) };
 })();

@@ -1,6 +1,8 @@
 /* PorHacer3 · V20.33 · video-textos.js — los textos y los títulos especiales del botón Video (lo usa solo video.js).
    Un texto = { en, dur, todo, txt, fu:letra, ng, cu, col, bor, som, tam, x, y, g:giro, ado:adorno, acol, gr:grosor, ex:espacio, fle:flecha, px, py:punta, ent:entrada, rap:rapidez (1 a 10), sal:salida,
    dif:difuminado, deg:degradado, rel:relieve, rcol:su color, bri:brillo }.
+   Subtítulos (V24.7): kar = color del karaoke y kam:'una' si solo se ilumina la palabra que se canta; pal = cuándo empieza cada palabra, en segundos desde el principio del texto; t2, t2s y t2c = segundo idioma, su tamaño y su color; fon ('caja' o 'banda'), fonc y fona = fondo.
+   cs:true = tramo sin subtítulos: no se dibuja, pero mientras dura esconde los textos con sb.
    x, y, px, py van de 0 a 1 en la imagen; tam es por ciento del lado corto. dibuja() pinta igual en la pantalla, en el vídeo guardado y en el gif. */
 const VTexto = (() => {
   const e_ = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])), lim = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -38,7 +40,13 @@ const VTexto = (() => {
   // reparte el texto en líneas que quepan y dice cuánto ocupa
   // t.ft = título hecho con los estilos de Foto (V21.9): lo mide y lo dibuja foto-editor.js; el sitio, el tamaño y el giro son los del texto
   const FT = t => t.ft && typeof Foto !== 'undefined' && Foto.pintaT ? Foto : null, deF = t => ({ ...t.ft, tam:t.tam * 2.5, x:0, y:0, giro:0 });
+  // con segundo idioma, la caja crece por abajo: h2 es lo que ocupa
   function caja(t, W, H){
+    const c = caja1(t, W, H); if(!String(t.t2 || '').trim() || vacio(t)) return c; const px2 = Math.max(3, Math.min(W, H) * t.tam / 100 * (t.t2s || .62)), L2 = []; _x.font = fuente(t, px2);
+    for(const l of String(t.t2).split('\n')){ let a = ''; for(const p of l.split(' ')){ const b = a ? a + ' ' + p : p; if(a && _x.measureText(b).width > W * .92){ L2.push(a); a = p; } else a = b; } L2.push(a); }
+    const w2 = Math.max(...L2.map(l => _x.measureText(l).width)), h2 = L2.length * px2 * 1.14 + px2 * .28, e = c.px * t.ex * .1; return { ...c, L2, px2, h2, hw:Math.max(c.hw, w2 / 2 + e), hh:c.hh + h2 / 2 };
+  }
+  function caja1(t, W, H){
     if(FT(t) && !vacio(t)){ const b = Foto.cajaT(deF(t), W, H), p = t.ft.caja ? b.px * .42 : 0, e = b.px * t.ex * .1; return { px:b.px, L:[], ft:b, tw:b.w + p * 2, th:b.h + p * .8, hw:b.w / 2 + p + e, hh:b.h / 2 + p * .4 + e * .55 }; }
     const x = _x, px = Math.max(3, Math.min(W, H) * t.tam / 100), L = []; x.font = fuente(t, px);
     if(vacio(t)) return { px, L, tw:0, th:0, hw:px * (t.ado ? .5 : .1) + px * t.ex * .1, hh:px * (t.ado ? .5 : .1) + px * t.ex * .1 * .8 };
@@ -100,7 +108,15 @@ const VTexto = (() => {
     if(t.ado === 'cinta'){ const A = a + px * .35, d = px * .3; x.save(); x.globalAlpha *= .72; for(const s of [-1, 1]){ x.beginPath(); x.moveTo(s * (A - px * .25), -b + d); x.lineTo(s * (A + px * .65), -b + d); x.lineTo(s * (A + px * .35), d * .5 + d * .5); x.lineTo(s * (A + px * .65), b + d); x.lineTo(s * (A - px * .25), b + d); x.closePath(); x.fill(); } x.restore(); x.beginPath(); x.rect(-A, -b, 2 * A, 2 * b); }
     x.closePath(); x.fill(); x.restore();
   }
-  const ini = t => t.todo ? 0 : t.en, fin = (t, tot) => t.todo ? tot : Math.min(tot, t.en + t.dur), activo = (t, s, tot) => s >= ini(t) - 1e-4 && (s < fin(t, tot) || (s >= tot - .02 && fin(t, tot) >= tot - .001));
+  const ini = t => t.todo ? 0 : t.en, fin = (t, tot) => t.todo ? tot : Math.min(tot, t.en + t.dur), activo = (t, s, tot) => !t.cs && s >= ini(t) - 1e-4 && (s < fin(t, tot) || (s >= tot - .02 && fin(t, tot) >= tot - .001));
+  /* ---------- Karaoke ---------- */
+  // cuándo empieza cada palabra. Si no se sabe, se reparte por lo larga que es cada una
+  const trozosP = t => String(t.txt || '').split(/\s+/).filter(Boolean);
+  function tiemposP(t, dur){
+    const P = trozosP(t); if(t.pal && t.pal.length === P.length) return t.pal; const l = P.map(p => p.length + 1.5), T = l.reduce((a, b) => a + b, 0), D = Math.min(dur * .88, T * .17); let a = 0; return l.map(z => { const r = a; a += z / T * D; return r; });
+  }
+  // cuánto lleva cantado cada palabra en el segundo u: de 0 a 1 (en el modo «una», solo la de ahora)
+  function cantado(t, u, dur){ const K = tiemposP(t, dur), P = trozosP(t); return K.map((a, i) => { const sg = i + 1 < K.length ? K[i + 1] : dur, l = Math.max(.05, Math.min(sg - a, .14 + .075 * P[i].length)); return u < a ? 0 : t.kam === 'una' ? (i + 1 < K.length ? u < sg : u < a + Math.max(.5, l)) ? 1 : 0 : lim((u - a) / l, 0, 1); }); }
   /* ---------- Cómo aparece ---------- */
   const ENT = [['fija', 'De golpe'], ['suave', 'Suave'], ['escribe', 'Letra a letra'], ['palabra', 'Palabra a palabra'], ['dibuja', 'Se dibuja'], ['enfoca', 'Difuminado a nítido'], ['sube', 'Suben las letras'], ['crece', 'Crece'], ['salta', 'Letras que saltan'], ['izq', 'Entra por la izquierda'], ['der', 'Entra por la derecha'], ['cae', 'Cae y rebota'], ['gira', 'Entra girando'], ['desc', 'Se destapa'], ['lejos', 'De grande a normal']];
   const SAL = [['fija', 'De golpe'], ['suave', 'Suave'], ['enfoca', 'Se difumina'], ['borra', 'Letra a letra'], ['palabra', 'Palabra a palabra'], ['izq', 'Sale por la izquierda'], ['der', 'Sale por la derecha'], ['abajo', 'Cae hacia abajo'], ['encoge', 'Se encoge'], ['tapa', 'Se tapa']];
@@ -128,38 +144,46 @@ const VTexto = (() => {
     // de dónde viene y a dónde va el título entero
     let mx = 0, my = 0, es = 1, gi = 0; const eo = 1 - Math.pow(1 - p, 3), fuera = c.hw * 1.35 + px; if(p < 1){ if(ent === 'izq') mx = -(t.x * W + fuera) * (1 - eo); if(ent === 'der') mx = (W - t.x * W + fuera) * (1 - eo); if(ent === 'cae') my = -(t.y * H + c.hh * 1.4 + px) * (1 - rebota(p)); if(ent === 'gira'){ es *= Math.max(.02, eo); gi = -Math.PI * 1.5 * (1 - eo); } if(ent === 'lejos') es *= 1 + 3.2 * (1 - eo); }
     if(qs > 0){ const a = qs * qs; if(ks === 'izq') mx -= (t.x * W + fuera) * a; if(ks === 'der') mx += (W - t.x * W + fuera) * a; if(ks === 'abajo'){ my += (H - t.y * H + c.hh * 1.4 + px) * a; gi += .25 * a; } if(ks === 'encoge') es *= Math.max(.01, 1 - a); }
+    const alF = t.fona == null ? .55 : t.fona, pinF = (a, b, r) => { x.fillStyle = t.fonc || '#111111'; x.beginPath(); redon(a, b, Math.min(r, a, b)).forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...q)); x.closePath(); x.fill(); };
+    if(t.fon === 'banda'){ x.save(); x.globalAlpha = alF * suave(p * 3) * (1 - suave(qs)); x.translate(t.x * W, t.y * H); x.rotate(t.g); pinF(W + H, c.hh + px * .14, 0); x.restore(); }
     x.save(); x.translate(t.x * W + mx, t.y * H + my); x.rotate(t.g + gi); if(es !== 1) x.scale(es, es);
     if((ent === 'desc' && p < 1) || (ks === 'tapa' && qs > 0)){ const R = Math.max(c.hw * 1.35 + px, Math.abs(P[0]) + px), A = Math.max(c.hh * 1.6 + px, Math.abs(P[1]) + px), a = ks === 'tapa' ? -R + 2 * R * suave(qs) : -R, b = ent === 'desc' ? -R + 2 * R * suave(p) : R; x.beginPath(); x.rect(a, -A, Math.max(0, b - a), A * 2); x.clip(); } if(ent === 'crece'){ const z = p < 1 ? 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2) : 1; x.scale(Math.max(.001, z), Math.max(.001, z)); } x.globalAlpha = op; x.lineCap = x.lineJoin = 'round'; const neon = t.som === 'neon', sombra = (x, col, b) => { const m = x.getTransform(), k0 = Math.hypot(m.a, m.b); x.shadowColor = neon ? col : 'rgba(0,0,0,.6)'; x.shadowBlur = px * (neon ? b * 2.6 : b) * k0; x.shadowOffsetY = neon ? 0 : px * .045 * k0; }, nada = x => { x.shadowColor = 'transparent'; };
+    if(t.fon === 'caja'){ x.globalAlpha = op * alF * suave(p * 3) * menS; pinF(c.hw + px * .22, c.hh + px * .1, px * .32); x.globalAlpha = op; }
     if(RELL.test(t.ado) && pAd > 0){ if(t.som) sombra(x, t.acol, .13); fondo(x, t, c, P, gr, pAd); nada(x); x.globalAlpha = op; }
     x.strokeStyle = x.fillStyle = t.acol; x.lineWidth = gr; const raya = () => { if(t.ado && !RELL.test(t.ado) && t.ado !== 'tacha' && pAd > 0) traza(x, rayas(t, c, gr), pAd); if(t.fle && pFl > 0){ x.fillStyle = t.acol; flecha(x, t, c, P, gr, pFl); } }; if(t.som) sombra(x, t.acol, .13); raya(); if(neon) raya(); nada(x);
+    const KA = t.kar && !vacio(t) ? cantado(t, u, dur) : null; if(c.h2){ x.save(); x.translate(0, -c.h2 / 2); }
     if(c.ft){   // título de Foto: cada letra aparece según la entrada elegida
       const N = c.ft.C.length, nP = N ? c.ft.C[N - 1].pa + 1 : 1, nl = Math.floor(u / D * N + 1e-6) + 1, np = Math.floor(u / D * nP + 1e-6) + 1, uno1 = { a:1 }, verE = p >= 1 ? null : ent === 'escribe' ? c => c.n < nl ? uno1 : null : ent === 'palabra' ? c => c.pa < np ? uno1 : null : ent === 'sube' || ent === 'dibuja' ? c => { const z = suave((p - (N > 1 ? c.n / (N - 1) : 0) * .6) / .4); return z <= 0 ? null : ent === 'sube' ? { a:z, dy:(1 - z) * .9 } : { a:Math.min(1, z * 2), k:z < 1 ? 1 + 2.2 * Math.pow(z - 1, 3) + 1.2 * Math.pow(z - 1, 2) : 1 }; } : ent === 'salta' ? c => { const z = lim((p - (N > 1 ? c.n / (N - 1) : 0) * .6) / .4, 0, 1); return z <= 0 ? null : { a:Math.min(1, z * 3), dy:-(1 - rebota(z)) * 1.1 }; } : null;
-      const quS = letS && qs > 0 ? c => ks === 'borra' ? c.n < Math.ceil(N * (1 - qs) - 1e-6) : c.pa < Math.ceil(nP * (1 - qs) - 1e-6) : null, ver = !quS ? verE : c => quS(c) ? (verE ? verE(c) : uno1) : null;
+      const quS = letS && qs > 0 ? c => ks === 'borra' ? c.n < Math.ceil(N * (1 - qs) - 1e-6) : c.pa < Math.ceil(nP * (1 - qs) - 1e-6) : null, ver0 = !quS ? verE : c => quS(c) ? (verE ? verE(c) : uno1) : null, ver = !KA ? ver0 : c => { const r = ver0 ? ver0(c) : uno1; return !r || KA[c.pa] > 0 ? r : { ...r, a:(r.a == null ? 1 : r.a) * .36 }; };   // karaoke: lo que falta por cantar, más flojo
       const f = deF(t), todo = x => { const m = x.getTransform(); Foto.pintaT(x, f, W, H, Math.hypot(m.a, m.b), ver); }, bo = c.px * ((ent === 'enfoca' ? .4 * (1 - suave(p)) : 0) + (an && t.sal === 'enfoca' ? .4 * (1 - sal) : 0)); if(bo * Math.hypot(x.getTransform().a, x.getTransform().b) > .35) borroso(x, c.tw / 2 + c.px * .9, c.th / 2 + c.px * .9, bo, todo); else todo(x); x.globalAlpha = op;
     } else if(c.L.length){ let bo = 0, bor = false;   // bor = va difuminado (entonces, sin sombra: ensuciaría el borde)
       const dg = DEG[t.deg], tono = (x, y) => { if(!dg) return t.col; const g = dg[1] ? x.createLinearGradient(-c.tw / 2, 0, c.tw / 2, 0) : x.createLinearGradient(0, y - px * .42, 0, y + px * .4); dg[2].forEach((z, i) => g.addColorStop(i / (dg[2].length - 1), z)); return g; }, hondo = px * .014 * (t.rel || 0), cr = t.rcol || (dg ? oscuro(dg[2][Math.min(2, dg[2].length - 1)]) : oscuro(t.col));
       // un trozo de texto con todo lo suyo: sombra o neón, relieve, borde, color y brillo
-      const pon = (x, l, X, y) => {
+      const pon = (x, l, X, y, ck) => {
         const k0 = Math.hypot(x.getTransform().a, x.getTransform().b); let falta = !!t.som && (neon || !bor); const so = () => { if(falta) sombra(x, neon ? t.acol : '', .13); };
         if(neon){ so(); x.fillStyle = t.acol; x.fillText(l, X, y); x.fillText(l, X, y); }
         if(hondo > .2){ const n = lim(Math.ceil(hondo * k0 / 1.1), 1, 26); x.fillStyle = x.strokeStyle = cr; x.lineWidth = px * .15; for(let i = n; i > 0; i--){ const e = hondo * i / n; if(i === n) so(); if(t.bor) x.strokeText(l, X + e * .8, y + e); x.fillText(l, X + e * .8, y + e); if(i === n && !neon){ nada(x); falta = false; } } }
-        so(); if(t.bor){ x.strokeStyle = t.bor; x.lineWidth = px * .15; x.strokeText(l, X, y); nada(x); } x.fillStyle = tono(x, y); x.fillText(l, X, y); nada(x);
+        so(); if(t.bor){ x.strokeStyle = t.bor; x.lineWidth = px * .15; x.strokeText(l, X, y); nada(x); } x.fillStyle = ck || tono(x, y); x.fillText(l, X, y); nada(x);
         if(t.bri){ const q = (an ? u : 1.02) % 2.6 / 1.1, a = c.tw + px * 2, X0 = -a / 2 + a * q, g = x.createLinearGradient(X0 - px * .5, -px * .2, X0 + px * .5, px * .2); if(q < 1.1){ g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillText(l, X, y); } }
       };
       const N = letras(c.L.join('')).length, todo = x => {
         x.font = fuente(t, px); x.textBaseline = 'middle'; x.textAlign = 'left'; let k = 0, w = 0; const nP = palabras(t), verL = ent === 'escribe' && p < 1 ? Math.floor(u / D * N + 1e-6) + 1 : ks === 'borra' && qs > 0 ? Math.ceil(N * (1 - qs) - 1e-6) : 1e9, verP = ent === 'palabra' && p < 1 ? Math.floor(u / D * nP + 1e-6) + 1 : ks === 'palabra' && qs > 0 ? Math.ceil(nP * (1 - qs) - 1e-6) : 1e9;
-        c.L.forEach((l0, i) => { const y = (i - (c.L.length - 1) / 2) * px * 1.12 + px * .04, X = -x.measureText(l0).width / 2, L = letras(l0), ant = j => x.measureText(L.slice(0, j).join('')).width, A0 = x.globalAlpha;
+        c.L.forEach((l0, i) => { const y = (i - (c.L.length - 1) / 2) * px * 1.12 + px * .04, X = -x.measureText(l0).width / 2, L = letras(l0), ant = j => x.measureText(L.slice(0, j).join('')).width, A0 = x.globalAlpha, pk = KA ? L.map((q, j) => w + trozosP({ txt:L.slice(0, j + 1).join('') }).length - 1) : null, ck = j => KA && KA[pk[j]] >= .5 ? t.kar : '';
           if((ent === 'dibuja' || ent === 'sube' || ent === 'salta') && p < 1) L.forEach((q, j) => { const e = N > 1 ? (k + j) / (N - 1) : 0; if(q === ' ') return; const Xj = X + ant(j);
-            if(ent === 'salta'){ const z = lim((p - e * .6) / .4, 0, 1); if(z > 0){ x.globalAlpha = A0 * Math.min(1, z * 3); pon(x, q, Xj, y - (1 - rebota(z)) * px * 1.1); } }
-            else if(ent === 'sube'){ const z = suave((p - e * .6) / .4); if(z > 0){ x.globalAlpha = A0 * z; pon(x, q, Xj, y + (1 - z) * px * .9); } }
-            else { const z = lim((p - e * .45) / .5, 0, 1), rell = suave((z - .6) / .4); if(z > 0 && rell < 1){ x.save(); x.globalAlpha = A0 * (1 - rell * .6); x.strokeStyle = tono(x, y); x.lineWidth = Math.max(1, px * .04); if(t.som && !bor) sombra(x, neon ? t.acol : '', .08); x.setLineDash([Math.max(.01, px * 4.2 * Math.min(1, z / .75)), px * 99]); x.strokeText(q, Xj, y); x.restore(); } if(rell > 0){ x.globalAlpha = A0 * rell; pon(x, q, Xj, y); } } x.globalAlpha = A0; });
-          else { let l = l0; if(verL < 1e9) l = L.slice(0, Math.max(0, verL - k)).join(''); if(verP < 1e9){ let m = 0; l = l0.split(/(\s+)/).filter(z => { if(/^\s*$/.test(z)) return true; return w + m++ < verP; }).join(''); } if(l.trim()) pon(x, l, X, y); }
+            if(ent === 'salta'){ const z = lim((p - e * .6) / .4, 0, 1); if(z > 0){ x.globalAlpha = A0 * Math.min(1, z * 3); pon(x, q, Xj, y - (1 - rebota(z)) * px * 1.1, ck(j)); } }
+            else if(ent === 'sube'){ const z = suave((p - e * .6) / .4); if(z > 0){ x.globalAlpha = A0 * z; pon(x, q, Xj, y + (1 - z) * px * .9, ck(j)); } }
+            else { const z = lim((p - e * .45) / .5, 0, 1), rell = suave((z - .6) / .4); if(z > 0 && rell < 1){ x.save(); x.globalAlpha = A0 * (1 - rell * .6); x.strokeStyle = tono(x, y); x.lineWidth = Math.max(1, px * .04); if(t.som && !bor) sombra(x, neon ? t.acol : '', .08); x.setLineDash([Math.max(.01, px * 4.2 * Math.min(1, z / .75)), px * 99]); x.strokeText(q, Xj, y); x.restore(); } if(rell > 0){ x.globalAlpha = A0 * rell; pon(x, q, Xj, y, ck(j)); } } x.globalAlpha = A0; });
+          else { let l = l0; if(verL < 1e9) l = L.slice(0, Math.max(0, verL - k)).join(''); if(verP < 1e9){ let m = 0; l = l0.split(/(\s+)/).filter(z => { if(/^\s*$/.test(z)) return true; return w + m++ < verP; }).join(''); } if(l.trim()) pon(x, l, X, y);
+            // karaoke: encima, la parte cantada de cada palabra con su color
+            if(KA && l.trim()) for(let j = 0; j < L.length; j++){ if(/\s/.test(L[j]) || (j && !/\s/.test(L[j - 1]))) continue; const z = KA[pk[j]] || 0; if(z <= 0) continue; let f = j; while(f < L.length && !/\s/.test(L[f])) f++; const a = X + ant(j), b = X + ant(f); x.save(); x.beginPath(); x.rect(a - (z >= 1 ? px * .06 : px * .06), y - px, (b - a) * z + px * .06 + (z >= 1 ? px * .06 : 0), px * 2); x.clip(); x.fillStyle = t.kar; x.fillText(l, X, y); x.restore(); } }
           k += L.length; w += l0.split(/\s+/).filter(Boolean).length; }); };
       bo = px * (.022 * (t.dif || 0) + (ent === 'enfoca' ? .4 * (1 - suave(p)) : 0) + (an && t.sal === 'enfoca' ? .4 * (1 - sal) : 0)); bor = bo * Math.hypot(x.getTransform().a, x.getTransform().b) > .35; if(bor) borroso(x, c.tw / 2 + px * .7, c.th / 2 + px * .7, bo, todo); else todo(x); x.globalAlpha = op;
     }
+    if(c.h2){ x.restore(); x.save(); x.globalAlpha = op * suave(p * 1.4) * menS; x.font = fuente(t, c.px2); x.textAlign = 'center'; x.textBaseline = 'middle'; const y0 = (c.th - c.h2) / 2 + c.px2 * .28; c.L2.forEach((l, i) => { const y = y0 + (i + .5) * c.px2 * 1.14; if(t.som) sombra(x, t.acol, .1); if(t.bor){ x.strokeStyle = t.bor; x.lineWidth = c.px2 * .15; x.strokeText(l, 0, y); nada(x); } x.fillStyle = t.t2c || '#ffe14a'; x.fillText(l, 0, y); nada(x); }); x.restore(); }
     if(t.ado === 'tacha' && pAd > 0){ x.strokeStyle = t.acol; x.lineWidth = gr; traza(x, rayas(t, c, gr), pAd); } x.restore();
   }
-  const dibuja = (x, W, H, s, l, tot, quieto) => l.forEach(t => { if(activo(t, s, tot)) uno(x, W, H, t, s, tot, quieto === t); });
+  const sinSub = (l, s) => l.some(t => t.cs && s >= t.en - 1e-4 && s < t.en + t.dur - 1e-4);   // ¿ahí no quiere subtítulos?
+  const dibuja = (x, W, H, s, l, tot, quieto) => { const no = sinSub(l, s); l.forEach(t => { if(activo(t, s, tot) && !(no && t.sb)) uno(x, W, H, t, s, tot, quieto === t); }); };
   const conPunta = t => !!t.fle || t.ado === 'bocadillo';
   const muestra = (cv, o) => { const D = 2, W = 150, H = 96; cv.width = W * D; cv.height = H * D; const x = cv.getContext('2d'); x.scale(D, D); x.fillStyle = '#4b5a6b'; x.fillRect(0, 0, W, H); const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#6d8aa3'); g.addColorStop(1, '#3b4654'); x.fillStyle = g; x.fillRect(0, 0, W, H); uno(x, W, H, nuevo({ ...o, tam:(o.tam || 11) * 1.7, x:o.x == null || !o.fle && o.ado !== 'bocadillo' ? .5 : o.x, y:!o.fle && o.ado !== 'bocadillo' ? .5 : o.y == null ? .5 : o.y }, 0, 9), 3.62, 9, null); };
 
@@ -205,5 +229,5 @@ const VTexto = (() => {
 #viV .vt-arriba{align-items:flex-start!important}#viV .vt-arriba .vi-h{border-radius:0 0 24px 24px;padding-top:calc(env(safe-area-inset-top) + 16px)}#viV textarea{width:100%;padding:12px;border-radius:12px;border:1.5px solid var(--line,#bbb);font:700 18px/1.35 system-ui;background:var(--bg,#fff);color:inherit;resize:none;-webkit-user-select:text;user-select:text}`;
   // para elegir letra desde otros sitios de la app (las notas de la portada)
   const fuentes = { app:APP, dibujos:DIBUJOS, aparato:() => [...new Set([...delAparato(), ...todas])].filter(f => !f.startsWith('.')).sort((x, y) => x.localeCompare(y)), puede:() => 'queryLocalFonts' in window && !pedidas, pide:pideTodas };
-  return { fuentes, CSS, preparar, nuevo, caja, dibuja, activo, ini, fin, tarda, tardaS, rapS, diceRap, diceRapS, degradados, ENT, SAL, punta, conPunta, vacio, colores, nomL, deApp, fuente, eligeLetra, eligeTitulo, eligeFoto, eligeAdorno, escribe, ADO, FLE, PRE, _esta:esta, _apple:APPLE };
+  return { muestra, sinSub, tiemposP, trozosP, fuentes, CSS, preparar, nuevo, caja, dibuja, activo, ini, fin, tarda, tardaS, rapS, diceRap, diceRapS, degradados, ENT, SAL, punta, conPunta, vacio, colores, nomL, deApp, fuente, eligeLetra, eligeTitulo, eligeFoto, eligeAdorno, escribe, ADO, FLE, PRE, _esta:esta, _apple:APPLE };
 })();
