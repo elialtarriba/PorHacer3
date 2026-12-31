@@ -378,6 +378,7 @@ const Gif = (() => {
     if(!movil() && window.showSaveFilePicker){ try{ const h = await showSaveFilePicker({ suggestedName:nom, types:[{ description:'.gif', accept:{ 'image/gif':['.gif'] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); toast('💾 «' + h.name + '» guardado', null, null, 4000); return true; }catch(e){ if(e && e.name === 'AbortError') return false; console.warn('Gif:', e); } }
     const baja = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('💾 «' + nom + '» guardado (mira en Descargas)', null, null, 4000); };
     if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:'image/gif' }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ try{ await navigator.share({ files:[f] }); return true; }catch(e){ if(e && e.name === 'AbortError') return false; } } }
+    if(typeof Proyectos !== 'undefined' && Proyectos.baja) return Proyectos.baja(blob, nom);
     baja(); return true;
   }
   return { abrir, cerrar, poner, hazlo, escena, guion, salidas, leerGif, get _F(){ return F; }, get _E(){ return E; }, _O:O, _t(x){ if(x != null){ ahora = x; parado = true; pintaL(); } return ahora; }, get abierto(){ return !!V; } };

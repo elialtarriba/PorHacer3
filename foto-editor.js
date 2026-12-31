@@ -590,6 +590,7 @@ const Foto = (() => {
     if(!movil() && window.showSaveFilePicker){ try{ const x = '.' + nom.split('.').pop(), h = await showSaveFilePicker({ suggestedName:nom, types:[{ description:x, accept:{ [/^[\w-]+\/[\w.+-]+$/.test(blob.type) ? blob.type : 'application/octet-stream']:[x] } }] }), w = await h.createWritable(); await w.write(blob); await w.close(); toast('💾 «' + h.name + '» guardado', null, null, 4000); return true; }catch(e){ if(e && e.name === 'AbortError') return false; console.warn('Foto:', e); } }
     const baja = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('💾 «' + nom + '» guardado (mira en Descargas)', null, null, 4000); };
     if(movil() && navigator.share && navigator.canShare){ const f = new File([blob], nom, { type:blob.type }); let si = false; try{ si = navigator.canShare({ files:[f] }); }catch(e){} if(si){ try{ await navigator.share({ files:[f] }); return true; }catch(e){ if(e && e.name === 'AbortError') return false; } } }
+    if(typeof Proyectos !== 'undefined' && Proyectos.baja) return Proyectos.baja(blob, nom);
     baja(); return true;
   }
 
